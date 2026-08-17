@@ -301,6 +301,12 @@ const NAME_STOPWORDS = new Set([
   'source',
   'single',
   'meter',
+  // Prepositions that appear in a pattern name but give nothing away — blanking
+  // them only mangles the sentence ("kept in sync ████ the main catalog").
+  'from',
+  'into',
+  'that',
+  'when',
 ])
 
 /** Distinctive words in a pattern's name — the ones that would give it away. */
@@ -314,16 +320,58 @@ function tellWords(name: string): string[] {
 
 /**
  * Half the authored clues contain their own pattern's name, which would make
- * this a word-search instead of a quiz. Redact those words visibly — a blank is
- * a fair puzzle, a hidden giveaway is a broken one.
+ * this a word-search instead of a quiz. Split the text around those words so
+ * they can be hidden while you're guessing and filled back in once you've
+ * answered — the reveal is where the phrasing actually sticks.
  */
-function redact(text: string, tells: string[]): string {
-  let out = text
-  for (const w of tells) {
-    // Match the stem so plurals and -ing forms go too ("retries", "retrying").
-    out = out.replace(new RegExp(`\\b${w.slice(0, Math.max(4, w.length - 2))}\\w*`, 'gi'), '████')
+function splitOnTells(text: string, tells: string[]): { t: string; tell: boolean }[] {
+  if (!tells.length) return [{ t: text, tell: false }]
+  // Match on the stem so plurals and -ing forms go too ("retries", "retrying").
+  // tellWords() strips everything but a-z, so these are safe to inline.
+  const stems = tells.map((w) => w.slice(0, Math.max(4, w.length - 2)))
+  const re = new RegExp(`\\b(?:${stems.join('|')})\\w*`, 'gi')
+  const out: { t: string; tell: boolean }[] = []
+  let last = 0
+  for (const m of text.matchAll(re)) {
+    if (m.index > last) out.push({ t: text.slice(last, m.index), tell: false })
+    out.push({ t: m[0], tell: true })
+    last = m.index + m[0].length
   }
+  if (last < text.length) out.push({ t: text.slice(last), tell: false })
   return out
+}
+
+/**
+ * The clue, with the give-away words blanked while you're guessing and filled
+ * in — highlighted — once you've answered. Blanks are a fixed width so the
+ * length of the hidden word isn't itself a hint.
+ */
+function ClueText({
+  text,
+  tells,
+  revealed,
+}: {
+  text: string
+  tells: string[]
+  revealed: boolean
+}) {
+  return (
+    <>
+      {splitOnTells(text, tells).map((seg, i) =>
+        !seg.tell ? (
+          <span key={i}>{seg.t}</span>
+        ) : revealed ? (
+          <mark key={i} className="drill__reveal">
+            {seg.t}
+          </mark>
+        ) : (
+          <span key={i} className="drill__blank" title="hidden until you answer">
+            ████
+          </span>
+        ),
+      )}
+    </>
+  )
 }
 
 function buildClues(): Clue[] {
@@ -381,10 +429,15 @@ function Drill({ onDone }: { onDone: () => void }) {
 
       <div className="drill__clue">
         <div className={`drill__where ${q.clue.ai ? 'drill__where--ai' : ''}`}>
-          {q.clue.ai ? 'In an AI system' : 'In a classic system'} · {redact(q.clue.label, tells)}
+          {q.clue.ai ? 'In an AI system' : 'In a classic system'} ·{' '}
+          <ClueText text={q.clue.label} tells={tells} revealed={!!picked} />
         </div>
-        <p className="drill__text">{redact(q.clue.text, tells)}</p>
-        <div className="drill__ask">Which pattern is this?</div>
+        <p className="drill__text">
+          <ClueText text={q.clue.text} tells={tells} revealed={!!picked} />
+        </p>
+        <div className="drill__ask">
+          {picked ? 'Filled in — that\'s the giveaway you were missing.' : 'Which pattern is this?'}
+        </div>
       </div>
 
       <div className="drill__options">
