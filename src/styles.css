@@ -1784,22 +1784,24 @@ button.pmatrix__cell--ai:hover .pmatrix__ai {
 }
 
 /* matrix row as a selector */
-.pmatrix__pcell--pick {
-  font-family: inherit;
+/* The name cell is clickable, but the button sits *inside* the flex cell
+   rather than being it: a <button> used as a flex container doesn't grow to
+   fit wrapped text, so long pattern names spilled over the row below. As a
+   flex item it wraps and the row grows normally. */
+.pmatrix__pick {
+  font: inherit;
+  color: inherit;
   text-align: left;
   background: none;
   border: none;
-  color: inherit;
-  font-size: inherit;
-  line-height: inherit;
-  cursor: pointer;
-  width: 100%;
   padding: 0;
-  /* A <button> won't wrap like the <div> it replaced — long pattern names
-     would spill out of the narrow name column on a phone. */
-  white-space: normal;
-  overflow-wrap: anywhere;
+  width: 100%;
+  cursor: pointer;
+  /* The name column is ~77px on a phone; break only the words that genuinely
+     can't fit rather than chopping every one mid-syllable. */
+  overflow-wrap: break-word;
 }
+.pmatrix__pick:hover { color: var(--c-queue); }
 .pmatrix__row--on {
   background: color-mix(in srgb, var(--c-queue) 10%, transparent);
   box-shadow: inset 2px 0 0 var(--c-queue);
@@ -2018,3 +2020,16 @@ button.pmatrix__cell--ai:hover .pmatrix__ai {
   border-top: 1px solid var(--border);
 }
 .pmatrix__group:first-of-type .pmatrix__band { border-top: none; }
+
+@media (max-width: 760px) {
+  /* Six columns don't fit a phone: the name column collapses to ~110px and
+     even "Idempotency" has to break mid-word. Let the grid keep a workable
+     width and scroll sideways instead of crushing the labels. */
+  .pmatrix {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .pmatrix__row {
+    min-width: 560px;
+  }
+}

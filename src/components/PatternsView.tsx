@@ -104,13 +104,15 @@ export function PatternsView({ onJump }: { onJump: (domainId: string, nodeId: st
                     <div className="pmatrix__band">What AI adds — no classic analog</div>
                   )}
                   <div className={`pmatrix__row ${i === selected ? 'pmatrix__row--on' : ''}`}>
-                    <button
-                      className="pmatrix__pcell pmatrix__pcell--pick"
-                      onClick={() => setSelected(i)}
-                      aria-pressed={i === selected}
-                    >
-                      {p.name}
-                    </button>
+                    <div className="pmatrix__pcell">
+                      <button
+                        className="pmatrix__pick"
+                        onClick={() => setSelected(i)}
+                        aria-pressed={i === selected}
+                      >
+                        {p.name}
+                      </button>
+                    </div>
                     {matrixDomains.map((d) => {
                       const inst = byDomain.get(d.id)
                       if (!inst)
