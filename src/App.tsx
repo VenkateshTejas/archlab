@@ -22,6 +22,7 @@ import { ComponentsView } from './components/ComponentsView'
 import { CategoryInfo, CATEGORY_META } from './components/CategoryInfo'
 import { Landing } from './components/Landing'
 import { layoutDomain } from './layout'
+import { measureNodes } from './nodeSize'
 
 const nodeTypes = { component: ComponentNode }
 const defaultEdgeOptions = { type: 'smoothstep' as const }
@@ -64,6 +65,9 @@ export function App() {
     () => layoutDomain(domain.nodes, domain.edges, domain.layout),
     [domain],
   )
+  // Render each node at the exact width dagre reserved for it, so the drawn box
+  // can never grow past its slot and collide with a neighbour.
+  const sizes = useMemo(() => measureNodes(domain.nodes), [domain])
   // Tall TB graphs reserve extra room at the bottom (per-side px padding) so the
   // last rank floats clear of the legend, which is pinned to the canvas bottom.
   const fitPadding: FitViewOptions['padding'] =
@@ -77,6 +81,56 @@ export function App() {
     const opt = selectedNode.decision.options.find((o) => o.id === choices[selectedNode.id])
     return new Set(opt?.affects ?? [])
   }, [selectedNode, choices])
+
+  // How many hops downstream each node sits from the one being changed — the
+  // cascade uses this so "what breaks" reads as consequence spreading outward.
+  const hopFromSelected = useMemo(() => {
+    const hops: Record<string, number> = {}
+    if (!selectedNode) return hops
+    const next: Record<string, string[]> = {}
+    for (const e of domain.edges) (next[e.source] ??= []).push(e.target)
+    const seen = new Set([selectedNode.id])
+    let frontier = [selectedNode.id]
+    let depth = 0
+    while (frontier.length) {
+      for (const id of frontier) hops[id] = depth
+      depth++
+      frontier = frontier.flatMap((id) => (next[id] ?? []).filter((n) => !seen.has(n) && seen.add(n)))
+    }
+    return hops
+  }, [selectedNode, domain])
+
+  // Order the cascade. Most `affects` targets are direct neighbours (and some
+  // aren't reachable along directed edges at all), so hop distance alone would
+  // fire them on the same frame. Sort by distance where the graph gives one,
+  // then by authored order, and step through — the damage always ripples.
+  const cascadeStep = useMemo(() => {
+    const step: Record<string, number> = {}
+    if (!selectedNode?.decision) return step
+    const opt = selectedNode.decision.options.find((o) => o.id === choices[selectedNode.id])
+    const affects = opt?.affects ?? []
+    ;[...affects]
+      .sort((a, b) => {
+        const ha = hopFromSelected[a] ?? 99
+        const hb = hopFromSelected[b] ?? 99
+        return ha - hb || affects.indexOf(a) - affects.indexOf(b)
+      })
+      .forEach((id, i) => {
+        step[id] = i + 1
+      })
+    return step
+  }, [selectedNode, choices, hopFromSelected])
+
+  // Rank order along the flow axis — drives the staggered entrance so the
+  // diagram assembles itself one layer at a time instead of landing as a slab.
+  const rankIndex = useMemo(() => {
+    const axis = domain.layout === 'TB' ? 'y' : 'x'
+    const at = (id: string) =>
+      Math.round((positions[id] ?? domain.nodes.find((n) => n.id === id)!.position)[axis])
+    const ranks = [...new Set(domain.nodes.map((n) => at(n.id)))].sort((a, b) => a - b)
+    const order = new Map(ranks.map((v, i) => [v, i]))
+    return Object.fromEntries(domain.nodes.map((n) => [n.id, order.get(at(n.id)) ?? 0]))
+  }, [domain, positions])
 
   // Is the selected node's current choice a deviation from the reference design?
   // If so, the cascade renders as *impact* (red + ⚠) rather than a neutral highlight —
@@ -101,6 +155,7 @@ export function App() {
           id: n.id,
           type: 'component',
           position: positions[n.id] ?? n.position,
+          style: { width: sizes[n.id]?.width },
           data: {
             baseLabel: n.label,
             category: n.category,
@@ -112,10 +167,12 @@ export function App() {
             isChanged: !!def && activeId !== def.id,
             isCategoryMatch: selectedCategory != null && n.category === selectedCategory,
             isDimmed: selectedCategory != null && n.category !== selectedCategory,
+            hop: affected ? cascadeStep[n.id] ?? 1 : 0,
+            rank: rankIndex[n.id] ?? 0,
           },
         }
       }),
-    [domain, choices, highlightedIds, impactMode, positions, selectedCategory],
+    [domain, choices, highlightedIds, impactMode, positions, sizes, cascadeStep, rankIndex, selectedCategory],
   )
 
   const rfEdges: Edge[] = useMemo(
@@ -267,20 +324,26 @@ export function App() {
               </select>
             </label>
           )}
-          <button
-            className={`domain-tab domain-tab--patterns ${showComponents ? 'domain-tab--active' : ''}`}
-            onClick={() => pushNav(showComponents ? {} : { components: true })}
-            title={showComponents ? 'Back to the architecture' : 'Learn the building blocks'}
-          >
-            Components
-          </button>
-          <button
-            className={`domain-tab domain-tab--patterns ${showPatterns ? 'domain-tab--active' : ''}`}
-            onClick={() => pushNav(showPatterns ? {} : { patterns: true })}
-            title={showPatterns ? 'Back to the architecture' : 'See the recurring patterns'}
-          >
-            Patterns
-          </button>
+          {/* The two other places to go — one segmented control, not two
+              free-floating pills competing with the architecture picker. */}
+          <div className="navtabs">
+            <button
+              className={`navtab navtab--components ${showComponents ? 'navtab--on' : ''}`}
+              onClick={() => pushNav(showComponents ? {} : { components: true })}
+              aria-pressed={showComponents}
+              title={showComponents ? 'Back to the architecture' : 'Learn the building blocks'}
+            >
+              Components
+            </button>
+            <button
+              className={`navtab navtab--patterns ${showPatterns ? 'navtab--on' : ''}`}
+              onClick={() => pushNav(showPatterns ? {} : { patterns: true })}
+              aria-pressed={showPatterns}
+              title={showPatterns ? 'Back to the architecture' : 'See the recurring patterns'}
+            >
+              Patterns
+            </button>
+          </div>
         </nav>
         {inDomainView && (
           <div className="actions">

@@ -12,6 +12,10 @@ export interface ComponentNodeData {
   isChanged?: boolean
   isCategoryMatch?: boolean
   isDimmed?: boolean
+  /** Hops downstream of the node being changed — staggers the cascade outward. */
+  hop?: number
+  /** Position along the flow axis — staggers the entrance layer by layer. */
+  rank?: number
   [key: string]: unknown
 }
 
@@ -49,8 +53,14 @@ export function ComponentNode({
     .filter(Boolean)
     .join(' ')
 
+  // Timing vars, not styling: CSS reads them as animation delays.
+  const timing = {
+    '--hop': data.hop ?? 0,
+    '--rank': data.rank ?? 0,
+  } as React.CSSProperties
+
   return (
-    <div className={classes}>
+    <div className={classes} style={timing}>
       <Handle type="target" position={Position.Left} />
       {data.isImpacted && <div className="node__flag node__flag--impact">⚠ impacted</div>}
       {data.isChanged && !data.isImpacted && (

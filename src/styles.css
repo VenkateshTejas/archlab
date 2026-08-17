@@ -79,25 +79,47 @@ body {
   gap: 6px;
   flex-wrap: wrap;
 }
-.domain-tab {
-  background: transparent;
-  color: var(--muted);
+/* Header nav: Components / Patterns.
+   These sit beside the architecture picker as the two other destinations, so
+   they read as one quiet segmented control rather than two loose pills. Each
+   carries the same accent it has on the landing page (--g), but only wears it
+   on hover and when active — chrome that shouts competes with the diagram. */
+.navtabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: rgba(255, 255, 255, 0.035);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 10px;
+}
+.navtab {
   padding: 6px 14px;
+  font-family: inherit;
   font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: color 0.15s, background 0.15s, box-shadow 0.15s;
 }
-.domain-tab:hover {
+.navtab--components { --g: #22c3d6; }
+.navtab--patterns { --g: #a371f7; }
+.navtab:hover {
   color: var(--text);
-  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.05);
 }
-.domain-tab--active {
-  background: var(--accent);
-  color: #0d1117;
-  border-color: var(--accent);
+.navtab--on {
   font-weight: 600;
+  color: var(--g);
+  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--g) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g) 42%, transparent);
+}
+.navtab:focus-visible {
+  outline: 2px solid var(--g);
+  outline-offset: 2px;
 }
 
 .actions {
@@ -793,16 +815,6 @@ body {
 }
 
 /* ───────────── patterns view ───────────── */
-.domain-tab--patterns {
-  border-style: dashed;
-  border-color: var(--c-queue);
-  color: #c7a8ff;
-}
-.domain-tab--patterns.domain-tab--active {
-  background: var(--c-queue);
-  color: #0d1117;
-  border-style: solid;
-}
 
 .patterns {
   flex: 1;
@@ -827,13 +839,6 @@ body {
   font-size: 14px;
   line-height: 1.6;
   margin: 0;
-}
-.patterns__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-  gap: 18px;
-  max-width: 1400px;
-  margin: 0 auto;
 }
 /* coverage matrix */
 .pmatrix {
@@ -940,10 +945,14 @@ button.pmatrix__cell--ai:hover .pmatrix__ai {
 
 .pattern {
   scroll-margin-top: 16px;
+  /* Held to the same measure as the intro copy — full-bleed prose on a wide
+     screen runs ~145 characters a line, which is unreadable. */
+  max-width: 760px;
+  margin: 0 auto;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 18px;
+  padding: 20px 22px;
 }
 .pattern__head {
   display: flex;
@@ -1083,22 +1092,6 @@ button.pmatrix__cell--ai:hover .pmatrix__ai {
   color: #7cc4ff;
   background: rgba(124, 196, 255, 0.14);
   border-color: rgba(124, 196, 255, 0.32);
-}
-.patterns__divider {
-  max-width: 760px;
-  margin: 46px auto 24px;
-  text-align: center;
-}
-.patterns__divider h2 {
-  font-size: 20px;
-  margin: 0 0 8px;
-  color: #7cc4ff;
-}
-.patterns__divider p {
-  color: var(--muted);
-  font-size: 13.5px;
-  line-height: 1.6;
-  margin: 0;
 }
 
 /* ───────────── category info panel ───────────── */
@@ -1540,7 +1533,8 @@ button.pmatrix__cell--ai:hover .pmatrix__ai {
   .domain-select { flex: 1 1 100%; flex-direction: row; align-items: center; }
   .domain-select__caption { display: none; }
   .domain-select__input { width: 100%; font-size: 15px; }
-  .domain-tab { flex: 1 1 auto; text-align: center; padding: 8px 15px; font-size: 14px; }
+  .navtabs { flex: 1 1 auto; }
+  .navtab { flex: 1 1 auto; text-align: center; padding: 8px 15px; font-size: 14px; }
 
   /* domain view: stack the canvas over the details panel */
   .main { flex-direction: column; }
@@ -1570,7 +1564,6 @@ button.pmatrix__cell--ai:hover .pmatrix__ai {
 
   /* patterns: single column, no forced-width overflow */
   .patterns { padding: 22px 16px 44px; }
-  .patterns__grid { grid-template-columns: 1fr; }
   .patterns__intro h1 { font-size: 23px; }
   /* 6-column matrix is tight on phones: narrower label col + smaller,
      non-overflowing domain headers so "TICKETING" doesn't bleed into "SOCIAL" */
@@ -1586,7 +1579,6 @@ button.pmatrix__cell--ai:hover .pmatrix__ai {
     text-overflow: ellipsis;
   }
   .pmatrix__cell { min-height: 40px; }
-  .patterns__divider h2 { font-size: 17px; }
 
   /* components 101: list becomes a horizontal chip strip above the detail */
   .components { flex-direction: column; position: relative; }
@@ -1654,3 +1646,375 @@ button.pmatrix__cell--ai:hover .pmatrix__ai {
   .comp-detail__name { font-size: 22px; }
   .comp-detail__types { grid-template-columns: 1fr; }
 }
+
+/* ─────────── motion: the diagram behaves like a system, not a picture ───────────
+   Two staggered sequences carry the whole feel of the canvas.
+   1. Entrance — nodes arrive rank by rank, so you read the request flow in the
+      order traffic actually travels it instead of meeting 16 boxes at once.
+   2. Cascade — when a swap breaks something, the damage travels outward one hop
+      at a time. `--rank` and `--hop` are set per node in ComponentNode.
+   ------------------------------------------------------------------------- */
+@keyframes node-in {
+  from { opacity: 0; transform: translateY(9px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+.node {
+  animation: node-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--rank, 0) * 85ms);
+}
+
+/* A break should feel like a hit: one flinch, then the steady red pulse. */
+@keyframes node-flinch {
+  0%, 100% { transform: translateX(0); }
+  22%      { transform: translateX(-4px); }
+  45%      { transform: translateX(4px); }
+  68%      { transform: translateX(-2px); }
+}
+.node--impacted {
+  animation:
+    node-flinch 0.36s ease-in-out both,
+    pulse-red 1.3s ease-in-out infinite;
+  animation-delay: calc(var(--hop, 1) * 120ms), calc(var(--hop, 1) * 120ms);
+}
+/* The recommended path lights up the same way, minus the flinch — it's a tour,
+   not a failure. */
+.node--highlighted {
+  animation: pulse 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--hop, 1) * 110ms);
+}
+.node:hover {
+  transform: translateY(-1px);
+}
+
+/* ─────────── consequence tabs ───────────
+   Three angles on one decision, one at a time. Each tab keeps its own accent so
+   the colour tells you which lens you're reading through. */
+.ctabs {
+  display: flex;
+  gap: 4px;
+  margin: 2px 0 10px;
+  padding: 3px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.ctab {
+  flex: 1;
+  padding: 6px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  letter-spacing: 0.2px;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.ctab:hover { color: var(--text); }
+.ctab--on { background: rgba(255, 255, 255, 0.07); color: var(--text); }
+.ctab--break.ctab--on { color: #ff8fa3; box-shadow: inset 0 -2px 0 #f0506e; }
+.ctab--trade.ctab--on { color: #ffd479; box-shadow: inset 0 -2px 0 #f0b429; }
+.ctab--why.ctab--on   { color: #8fd6a9; box-shadow: inset 0 -2px 0 #3fb950; }
+
+@keyframes tab-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to   { opacity: 1; transform: none; }
+}
+.ctab__body {
+  margin: 0;
+  padding: 11px 13px;
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.025);
+  border-left: 2px solid var(--border);
+  border-radius: 0 8px 8px 0;
+  animation: tab-in 0.22s ease-out both;
+}
+.ctab__body--break { border-left-color: #f0506e; }
+.ctab__body--trade { border-left-color: #f0b429; }
+.ctab__body--why   { border-left-color: #3fb950; }
+
+@media (prefers-reduced-motion: reduce) {
+  .node,
+  .node--impacted,
+  .node--highlighted,
+  .ctab__body {
+    animation: none;
+  }
+  .node:hover { transform: none; }
+}
+
+/* ───────────── patterns: explore + drill ─────────────
+   The matrix doubles as navigation: pick a row, read that one pattern. The
+   deck stepper flips through them. Nothing here shows more than one pattern at
+   a time — the page's whole problem was showing all eleven. */
+.patterns__hl {
+  color: var(--c-queue);
+}
+.pv-modes {
+  display: inline-flex;
+  gap: 2px;
+  margin-top: 16px;
+  padding: 2px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.pv-mode {
+  padding: 7px 16px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.pv-mode:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.pv-mode--on {
+  color: var(--c-queue);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--c-queue) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-queue) 42%, transparent);
+}
+
+/* matrix row as a selector */
+.pmatrix__pcell--pick {
+  font-family: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  width: 100%;
+  padding: 0;
+  /* A <button> won't wrap like the <div> it replaced — long pattern names
+     would spill out of the narrow name column on a phone. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pmatrix__row--on {
+  background: color-mix(in srgb, var(--c-queue) 10%, transparent);
+  box-shadow: inset 2px 0 0 var(--c-queue);
+}
+.pmatrix__row--on .pmatrix__pcell { color: var(--text); font-weight: 600; }
+
+/* deck stepper */
+.pv-deck {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 22px 0 10px;
+}
+.pv-step {
+  width: 34px;
+  height: 34px;
+  font-size: 19px;
+  line-height: 1;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.pv-step:hover { color: var(--text); border-color: var(--c-queue); }
+.pv-deck__count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* one pattern, four angles, one at a time */
+.pv-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 14px 0 12px;
+  padding: 3px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.pv-tab {
+  flex: 1 1 auto;
+  padding: 7px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.pv-tab:hover { color: var(--text); }
+.pv-tab--on { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+@keyframes pv-panel-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+.pv-panel { animation: pv-panel-in 0.22s ease-out both; }
+.pv-prose {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.68;
+  color: var(--text);
+}
+
+/* ── Name that pattern ── */
+.drill {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.drill__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.drill__score {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.drill__streak {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffb454;
+}
+.drill__exit {
+  margin-left: auto;
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.drill__exit:hover { color: var(--text); border-color: var(--c-queue); }
+
+.drill__clue {
+  padding: 20px 22px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--c-queue);
+  border-radius: 12px;
+}
+.drill__where {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--c-queue);
+}
+.drill__where--ai { color: #7cc4ff; }
+.drill__text {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.62;
+  color: var(--text);
+}
+.drill__ask {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.drill__options {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.drill__opt {
+  padding: 13px 16px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
+}
+.drill__opt:hover { border-color: var(--c-queue); transform: translateX(2px); }
+.drill__opt--right {
+  border-color: #3fb950;
+  background: color-mix(in srgb, #3fb950 14%, transparent);
+  font-weight: 700;
+}
+.drill__opt--wrong {
+  border-color: #f0506e;
+  background: color-mix(in srgb, #f0506e 14%, transparent);
+}
+.drill__opt--muted { opacity: 0.4; }
+
+.drill__result {
+  margin-top: 16px;
+  padding: 16px 18px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  animation: pv-panel-in 0.24s ease-out both;
+}
+.drill__verdict {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ff8fa3;
+}
+.drill__result--right .drill__verdict { color: #8fd6a9; }
+.drill__essence {
+  margin: 6px 0 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.drill__next {
+  padding: 9px 16px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0d1117;
+  background: var(--c-queue);
+  border: none;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.drill__next:hover { filter: brightness(1.08); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-panel,
+  .drill__result { animation: none; }
+  .drill__opt:hover { transform: none; }
+}
+
+@media (max-width: 760px) {
+  .drill__clue { padding: 16px; }
+  .drill__text { font-size: 14px; }
+}
+
+/* Section label inside the matrix, marking where the classic patterns end. */
+.pmatrix__band {
+  padding: 14px 14px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: #7cc4ff;
+  border-top: 1px solid var(--border);
+}
+.pmatrix__group:first-of-type .pmatrix__band { border-top: none; }

@@ -46,15 +46,15 @@ export function DomainBrief({ domain }: { domain: Domain }) {
         </div>
       </Collapsible>
 
-      <div className="brief__principle">
-        <div className="brief__step brief__step--accent">The big lesson to carry over</div>
+      {/* The payoff, but folded away: a paragraph of theory before you've
+          touched anything is the wall of text. Read it when you're curious. */}
+      <Collapsible title="The big lesson" tone="why">
         <div className="principle__title">{domain.principle.title}</div>
         <p className="principle__body">{domain.principle.body}</p>
-      </div>
+      </Collapsible>
 
       <p className="brief__cta">
-        Tap any <span className="tag">⇆ swap</span> node on the canvas to change a decision and see
-        what breaks.
+        Break something. Tap a <span className="tag">⇆ swap</span> box.
       </p>
     </aside>
   )

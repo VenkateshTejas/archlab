@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react'
-import type { ArchNode } from '../types'
+import type { ArchNode, SwapOption } from '../types'
+
+type TabId = 'break' | 'trade' | 'why'
+
+/** The three angles on a decision, as tabs — one visible at a time. */
+const CONSEQUENCE_TABS: { id: TabId; label: string; field: keyof SwapOption }[] = [
+  { id: 'break', label: 'What breaks', field: 'whatBreaks' },
+  { id: 'trade', label: 'Tradeoffs', field: 'tradeoffs' },
+  { id: 'why', label: 'Why pick it', field: 'why' },
+]
 
 interface Props {
   node: ArchNode
@@ -19,10 +28,13 @@ export function InspectorPanel({
   onClose,
 }: Props) {
   const [revealed, setRevealed] = useState(false)
+  const [tab, setTab] = useState<TabId>('break')
 
-  // Reset the reveal whenever the node or the chosen option changes.
+  // Reset the reveal whenever the node or the chosen option changes. A new
+  // choice always opens on "what breaks" — that's the payoff of the swap.
   useEffect(() => {
     setRevealed(false)
+    setTab('break')
   }, [node.id, activeOptionId])
 
   const decision = node.decision
@@ -77,7 +89,7 @@ export function InspectorPanel({
           </div>
 
           <div className="istep istep--tight">
-            <div className="istep__label">③ What works &amp; what breaks</div>
+            <div className="istep__label">③ See what it costs you</div>
           </div>
 
           {activeOption && quizMode && !revealed && (
@@ -95,18 +107,33 @@ export function InspectorPanel({
 
           {activeOption && showConsequence && (
             <div className="consequence">
-              <Section title="What breaks / changes" tone="break" body={activeOption.whatBreaks} />
-              <Section title="Tradeoffs" tone="trade" body={activeOption.tradeoffs} />
-              <Section title="Why you'd choose this" tone="why" body={activeOption.why} />
-              {activeOption.affects.length > 0 && (
+              {/* One answer at a time. The three angles are the same three the
+                  data always carried — reading them as a wall buried the point. */}
+              <div className="ctabs" role="tablist">
+                {CONSEQUENCE_TABS.map((t) => (
+                  <button
+                    key={t.id}
+                    role="tab"
+                    aria-selected={tab === t.id}
+                    className={`ctab ctab--${t.id} ${tab === t.id ? 'ctab--on' : ''}`}
+                    onClick={() => setTab(t.id)}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <p className={`ctab__body ctab__body--${tab}`} role="tabpanel">
+                {activeOption[CONSEQUENCE_TABS.find((t) => t.id === tab)!.field]}
+              </p>
+              {tab === 'break' && activeOption.affects.length > 0 && (
                 <p
                   className={`consequence__cascade ${
                     activeOption.isDefault ? '' : 'consequence__cascade--impact'
                   }`}
                 >
                   {activeOption.isDefault
-                    ? 'The highlighted boxes on the canvas are the parts this recommended option touches.'
-                    : '⚠ The components pulsing red on the canvas are what this change impacts — that\'s the "what breaks" above, shown on the diagram.'}
+                    ? `Lit up on the canvas: ${activeOption.affects.length} component${activeOption.affects.length > 1 ? 's' : ''} this touches.`
+                    : `⚠ Breaking downstream: ${activeOption.affects.length} component${activeOption.affects.length > 1 ? 's' : ''}, pulsing red on the canvas.`}
                 </p>
               )}
             </div>
@@ -114,14 +141,5 @@ export function InspectorPanel({
         </>
       )}
     </aside>
-  )
-}
-
-function Section({ title, body, tone }: { title: string; body: string; tone: string }) {
-  return (
-    <div className={`section section--${tone}`}>
-      <div className="section__title">{title}</div>
-      <p className="section__body">{body}</p>
-    </div>
   )
 }
