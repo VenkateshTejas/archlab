@@ -2072,6 +2072,17 @@ button.pmatrix__cell--ai:hover .pmatrix__ai {
   .pmatrix__cell--ai .pmatrix__clabel {
     color: #7cc4ff;
   }
+
+  /* The chip list runs ~1000px tall, so a card underneath it starts off-screen.
+     Lead with the card and put the list below it. */
+  .patterns {
+    display: flex;
+    flex-direction: column;
+  }
+  .patterns__intro { order: 1; }
+  .pv-deck { order: 2; }
+  .pattern { order: 3; }
+  .pmatrix { order: 4; }
 }
 
 /* Blanked give-away word while guessing; the real word, highlighted, after. */

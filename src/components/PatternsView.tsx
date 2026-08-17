@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Pattern } from '../types'
 import { patterns } from '../data/patterns'
 import { domains } from '../data'
@@ -40,6 +40,23 @@ export function PatternsView({ onJump }: { onJump: (domainId: string, nodeId: st
   )
 
   const current = deck[selected]
+
+  // On a phone the card sits *above* the pattern list, so a tap further down
+  // would update something off-screen. Bring it into view, the same way
+  // selecting a node scrolls the inspector into view on the canvas.
+  const firstPaint = useRef(true)
+  useEffect(() => {
+    if (firstPaint.current) {
+      firstPaint.current = false
+      return
+    }
+    if (!window.matchMedia('(max-width: 760px)').matches) return
+    // The card is keyed on the pattern, so selecting one replaces the node and
+    // changes its height; scroll on the next frame, once that has settled.
+    requestAnimationFrame(() => {
+      document.querySelector('.pattern')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }, [selected])
 
   return (
     <div className="patterns">
