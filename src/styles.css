@@ -2021,16 +2021,56 @@ button.pmatrix__cell--ai:hover .pmatrix__ai {
 }
 .pmatrix__group:first-of-type .pmatrix__band { border-top: none; }
 
+/* The column name inside each cell — redundant beside a header on desktop,
+   essential once the phone layout drops the header row. */
+.pmatrix__clabel {
+  display: none;
+}
+
 @media (max-width: 760px) {
-  /* Six columns don't fit a phone: the name column collapses to ~110px and
-     even "Idempotency" has to break mid-word. Let the grid keep a workable
-     width and scroll sideways instead of crushing the labels. */
-  .pmatrix {
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-  }
+  /* Six columns can't fit 375px. Scrolling sideways "works" but hides three of
+     the five systems, which kills the whole point — that one pattern spans
+     many of them. So on a phone the grid stops being a grid: each pattern is a
+     name with a row of labelled chips for the systems it appears in. Same data,
+     same taps, no columns to squeeze or scroll. */
   .pmatrix__row {
-    min-width: 560px;
+    display: block;
+    padding: 11px 13px;
+  }
+  /* Must follow .pmatrix__row: equal specificity, so order decides. */
+  .pmatrix__row--head {
+    display: none;
+  }
+  .pmatrix__pcell {
+    padding: 0 0 8px;
+    border-right: none;
+  }
+  .pmatrix__cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    min-height: 0;
+    padding: 5px 10px;
+    margin: 0 6px 6px 0;
+    border-right: none;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel-2);
+  }
+  /* A chip for a system the pattern *doesn't* touch is noise, not information. */
+  .pmatrix__cell--empty {
+    display: none;
+  }
+  .pmatrix__clabel {
+    display: inline;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0.2px;
+  }
+  .pmatrix__cell--ai .pmatrix__clabel {
+    color: #7cc4ff;
   }
 }
 

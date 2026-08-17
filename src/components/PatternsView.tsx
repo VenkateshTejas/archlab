@@ -128,6 +128,8 @@ export function PatternsView({ onJump }: { onJump: (domainId: string, nodeId: st
                             className="pmatrix__dot"
                             style={{ background: DOMAIN_META[d.id]?.accent }}
                           />
+                          {/* Shown only on phones, where the column headers are gone. */}
+                          <span className="pmatrix__clabel">{DOMAIN_META[d.id]?.short}</span>
                         </button>
                       )
                     })}
@@ -138,6 +140,7 @@ export function PatternsView({ onJump }: { onJump: (domainId: string, nodeId: st
                       onClick={() => setSelected(i)}
                     >
                       {p.ai ? <span className="pmatrix__ai">✦</span> : null}
+                      {p.ai ? <span className="pmatrix__clabel">AI</span> : null}
                     </button>
                   </div>
                 </div>
