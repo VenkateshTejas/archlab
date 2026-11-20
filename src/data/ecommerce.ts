@@ -91,6 +91,7 @@ export const ecommerce: Domain = {
           {
             id: 'elasticsearch',
             label: 'Search engine (Elasticsearch)',
+            vendors: ['Elasticsearch', 'OpenSearch', 'Algolia', 'Typesense', 'Azure AI Search'],
             isDefault: true,
             summary: 'Uses an inverted index (a word-to-products lookup built for fast text search) to power full-text search, filters, and result ranking.',
             whatBreaks:
@@ -104,6 +105,7 @@ export const ecommerce: Domain = {
           {
             id: 'sql-like',
             label: 'SQL LIKE queries',
+            vendors: ['PostgreSQL LIKE / tsvector', 'MySQL FULLTEXT'],
             summary: 'Search the main relational database directly with LIKE/ILIKE queries.',
             whatBreaks:
               'A search that puts a wildcard at the front, like LIKE \'%term%\', cannot use the database\'s B-tree index, so it has to scan every row — slow and hard on the database as the catalog grows. (A prefix search like \'term%\' can use the index; searching for text anywhere in the middle cannot.) There is also no ranking by relevance, no typo tolerance, and no filtering by attributes.',
@@ -128,6 +130,7 @@ export const ecommerce: Domain = {
           {
             id: 'redis-cart',
             label: 'Redis (on the server)',
+            vendors: ['Redis', 'AWS ElastiCache', 'Valkey'],
             isDefault: true,
             summary: 'Store the cart in Redis under the user, with a TTL (a time-to-live, so it auto-deletes after a set period).',
             whatBreaks:
@@ -141,6 +144,7 @@ export const ecommerce: Domain = {
           {
             id: 'db-cart',
             label: 'Database rows',
+            vendors: ['PostgreSQL', 'MySQL', 'Amazon DynamoDB'],
             summary: 'Save each cart item as a row in the main relational database.',
             whatBreaks:
               'Every "add to cart" click becomes a database write; carts change constantly, so you pile up a lot of write load plus leftover rows for abandoned carts that you have to clean up.',
@@ -153,6 +157,7 @@ export const ecommerce: Domain = {
           {
             id: 'client-cart',
             label: 'Client-side (localStorage)',
+            vendors: ['localStorage', 'IndexedDB', 'cookies'],
             summary: 'Keep the cart entirely in the user\'s browser.',
             whatBreaks:
               'The cart does not follow the user to another device and is lost if they clear their browser storage. You cannot send "you left something in your cart" emails or carry the cart across devices.',
@@ -177,6 +182,7 @@ export const ecommerce: Domain = {
           {
             id: 'async-order',
             label: 'In the background (a saga run through a queue)',
+            vendors: ['AWS SQS + Step Functions', 'Temporal', 'Apache Kafka', 'Camunda'],
             isDefault: true,
             summary: 'Set aside the stock, then run payment and shipping as a saga: a sequence of steps where, if one fails, earlier steps are undone.',
             whatBreaks:
@@ -190,6 +196,7 @@ export const ecommerce: Domain = {
           {
             id: 'sync-order',
             label: 'Synchronous transaction',
+            vendors: ['PostgreSQL transactions', 'MySQL transactions'],
             summary: 'Set aside the stock, charge the card, and write the order all in one request.',
             whatBreaks:
               'A slow payment call keeps the stock locked and the database transaction open the whole time; under load this forces checkouts to happen one after another and risks timeouts. If something fails partway through, you need a careful rollback.',
@@ -214,6 +221,7 @@ export const ecommerce: Domain = {
           {
             id: 'reserve',
             label: 'Reserve first, confirm later',
+            vendors: ['Redis reservations with TTL', 'DynamoDB conditional writes', 'PostgreSQL reservation rows'],
             isDefault: true,
             summary: 'Move the stock into a "reserved" bucket in one all-or-nothing step, with a TTL so the hold expires if the sale never completes. (An inventory reservation is a temporary hold on stock while the shopper pays.)',
             whatBreaks:
@@ -227,6 +235,7 @@ export const ecommerce: Domain = {
           {
             id: 'pessimistic-inv',
             label: 'Pessimistic row lock',
+            vendors: ['PostgreSQL SELECT … FOR UPDATE', 'MySQL InnoDB row locks'],
             summary: 'Lock the stock row (SELECT FOR UPDATE) during checkout so only one shopper can touch it at a time.',
             whatBreaks:
               'For a popular item (a flash deal), every shopper has to wait in line behind one locked row; throughput collapses, and holding the lock while payment runs risks timeouts and deadlocks.',
@@ -239,6 +248,7 @@ export const ecommerce: Domain = {
           {
             id: 'optimistic-inv',
             label: 'Optimistic (version/CAS)',
+            vendors: ['DynamoDB condition expressions', 'PostgreSQL version columns', 'Hibernate @Version'],
             summary: 'Update the stock only if its version number has not changed since you read it; retry if someone else got there first.',
             whatBreaks:
               'On a popular item, many checkouts collide and retry — a flood of retries that adds delay right when demand spikes.',
@@ -263,6 +273,7 @@ export const ecommerce: Domain = {
           {
             id: 'idempotency-key',
             label: 'Idempotency keys',
+            vendors: ['Stripe Idempotency-Key', 'Adyen', 'PayPal', 'AWS SQS FIFO deduplication'],
             isDefault: true,
             summary: 'The client attaches a unique key to the request (an idempotency key); the server uses it to spot and ignore repeats.',
             whatBreaks:

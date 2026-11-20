@@ -83,6 +83,16 @@ export function InspectorPanel({
                     {opt.isDefault && <span className="opt__badge">recommended</span>}
                   </div>
                   <div className="opt__summary">{opt.summary}</div>
+                  {isActive && opt.vendors && opt.vendors.length > 0 && (
+                    <div className="opt__vendors">
+                      <span className="opt__vendors-label">In the real world</span>
+                      {opt.vendors.map((v) => (
+                        <span key={v} className="vendor-pill">
+                          {v}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </button>
               )
             })}

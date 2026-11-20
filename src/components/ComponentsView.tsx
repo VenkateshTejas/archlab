@@ -4,8 +4,10 @@ import { CATEGORY_META } from './CategoryInfo'
 
 // "Components 101" — a reference library. Left rail lists every building block;
 // the right pane is that component's page (~100-word explainer + common types).
-export function ComponentsView() {
-  const [id, setId] = useState(componentDocs[0].id)
+export function ComponentsView({ initialId }: { initialId?: string | null }) {
+  const [id, setId] = useState(
+    initialId && componentDocs.some((c) => c.id === initialId) ? initialId : componentDocs[0].id,
+  )
   // On phones the list is a horizontal strip; show an animated "swipe" cue
   // until the user actually scrolls it.
   const [scrolled, setScrolled] = useState(false)
@@ -55,6 +57,15 @@ export function ComponentsView() {
             <div key={t.name} className="comp-type">
               <div className="comp-type__name">{t.name}</div>
               <div className="comp-type__note">{t.note}</div>
+              {t.vendors && t.vendors.length > 0 && (
+                <div className="comp-type__vendors">
+                  {t.vendors.map((v) => (
+                    <span key={v} className="vendor-pill">
+                      {v}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </div>

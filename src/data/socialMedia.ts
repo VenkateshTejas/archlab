@@ -64,6 +64,7 @@ export const socialMedia: Domain = {
           {
             id: 'cdn-s3',
             label: 'CDN + S3',
+            vendors: ['AWS S3 + CloudFront', 'Google Cloud Storage + Cloud CDN', 'Cloudflare R2', 'Fastly'],
             isDefault: true,
             summary: 'Keep the files in object storage, and deliver them through the CDN\'s worldwide servers.',
             whatBreaks:
@@ -77,6 +78,7 @@ export const socialMedia: Domain = {
           {
             id: 'serve-from-app',
             label: 'Serve from app servers',
+            vendors: ['NGINX static serving', 'Express static middleware'],
             summary: 'The app reads the files itself and sends them straight to users.',
             whatBreaks:
               'The app servers run out of network capacity — a few viral videos use up all their bandwidth and CPU, leaving nothing for the real API work. And it is slow for users far away.',
@@ -122,6 +124,7 @@ export const socialMedia: Domain = {
           {
             id: 'fanout-write',
             label: 'Fan-out on write',
+            vendors: ['Redis lists', 'Apache Kafka', 'Sidekiq / Celery workers'],
             isDefault: true,
             summary: 'When someone posts, copy that post into every follower\'s ready-made feed right away.',
             whatBreaks:
@@ -135,6 +138,7 @@ export const socialMedia: Domain = {
           {
             id: 'fanout-read',
             label: 'Fan-out on read',
+            vendors: ['PostgreSQL joins', 'Cassandra multi-partition reads'],
             summary: 'When someone opens the app, gather recent posts from everyone they follow and combine them.',
             whatBreaks:
               'Opening the app now means one lookup for each account you follow, then sorting them all together — slow and costly, and this is your most common action. It gets especially slow for people who follow many accounts.',
@@ -147,6 +151,7 @@ export const socialMedia: Domain = {
           {
             id: 'hybrid',
             label: 'Hybrid',
+            vendors: ['Redis + Apache Cassandra', 'Kafka fan-out workers'],
             summary: 'Copy posts ahead of time for normal accounts; pull celebrity posts in at read time; combine the two.',
             whatBreaks:
               'Nothing about how it works — this is what big systems actually do. The cost is complexity: you keep two paths and set a follower-count cutoff based on the *poster* (a celebrity\'s posts skip the copy-ahead step and are instead pulled in when a feed is read, then combined into each viewer\'s feed).',
@@ -185,6 +190,7 @@ export const socialMedia: Domain = {
           {
             id: 'redis',
             label: 'Redis',
+            vendors: ['Redis', 'Valkey', 'AWS ElastiCache', 'Google Memorystore'],
             isDefault: true,
             summary: 'Keeps feeds in memory using built-in list and ranked-list types that fit feeds well.',
             whatBreaks:
@@ -198,6 +204,7 @@ export const socialMedia: Domain = {
           {
             id: 'memcached',
             label: 'Memcached',
+            vendors: ['Memcached', 'AWS ElastiCache for Memcached', 'mcrouter'],
             summary: 'A simple cache that stores a value under a key, and uses multiple threads.',
             whatBreaks:
               'You lose the built-in list and ranked-list types, so you have to store the whole feed as one lump and rewrite all of it on every change — wasteful when you just want to add one post.',
@@ -210,6 +217,7 @@ export const socialMedia: Domain = {
           {
             id: 'no-cache',
             label: 'No cache',
+            vendors: ['Apache Cassandra', 'PostgreSQL'],
             summary: 'Read every feed straight from the database each time.',
             whatBreaks:
               'With so many reads, the database gets hit directly and cannot keep up, so feeds get slow. And copying posts ahead of time is pointless if there is no cache to hold those ready-made feeds.',
@@ -234,6 +242,7 @@ export const socialMedia: Domain = {
           {
             id: 'cassandra',
             label: 'Cassandra (wide-column)',
+            vendors: ['Apache Cassandra', 'ScyllaDB', 'Amazon Keyspaces', 'Cosmos DB (Cassandra API)'],
             isDefault: true,
             summary: 'A wide-column database: group each user\'s data together, keep adding new posts, and choose how strict the consistency is.',
             whatBreaks:
@@ -247,6 +256,7 @@ export const socialMedia: Domain = {
           {
             id: 'postgres',
             label: 'PostgreSQL',
+            vendors: ['PostgreSQL', 'AWS RDS', 'Google Cloud SQL', 'Supabase'],
             summary: 'A relational database: tables you can join together, with data that is always in sync.',
             whatBreaks:
               'One main database can only handle so many writes, and at social scale it maxes out. You are then forced to split the data across many machines (sharding) and add read-only copies — and at that point you lose the easy joins you picked it for.',
@@ -259,6 +269,7 @@ export const socialMedia: Domain = {
           {
             id: 'mysql-shard',
             label: 'Sharded MySQL',
+            vendors: ['Vitess', 'PlanetScale', 'ProxySQL', 'Amazon Aurora MySQL'],
             summary: 'Split the data by user id across many MySQL machines yourself.',
             whatBreaks:
               'Queries that span machines, and re-splitting the data as you grow, become a real headache. The who-follows-whom data (which links users to each other) is awkward to query when those users sit on different machines.',

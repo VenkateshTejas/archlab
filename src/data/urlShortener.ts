@@ -64,6 +64,7 @@ export const urlShortener: Domain = {
           {
             id: 'counter-base62',
             label: 'Counter + Base62',
+            vendors: ['Twitter Snowflake', 'Flickr ticket servers', 'Redis INCR', 'ZooKeeper sequential nodes'],
             isDefault: true,
             summary:
               'Take an always-increasing number and write it in base62 (0-9, a-z, A-Z) — e.g. 125 → "cb". The number is already unique, so the code is too.',
@@ -78,6 +79,7 @@ export const urlShortener: Domain = {
           {
             id: 'random-check',
             label: 'Random + collision check',
+            vendors: ['nanoid', 'UUID v4', 'PostgreSQL unique index', 'crypto.randomBytes'],
             summary: 'Generate a random 7-character code, check the database, and retry if it is already taken.',
             whatBreaks:
               'As the table fills up, random codes start colliding, so you do a database lookup (and sometimes a retry) on every single create. Two creates can also pick the same code at the same instant — so you must put a unique constraint on the code, or the database will happily store both.',
@@ -90,6 +92,7 @@ export const urlShortener: Domain = {
           {
             id: 'hash',
             label: 'Hash the URL',
+            vendors: ['MD5 / SHA-256 truncation', 'xxHash', 'MurmurHash'],
             summary: 'Hash the long URL (MD5/SHA) and take the first 7 base62 characters as the code.',
             whatBreaks:
               'Cutting a hash down to 7 characters means different URLs can produce the same code (a collision), so you are back to checking the database and disambiguating on a clash. The same URL always hashes to the same code — sometimes a feature (dedupe identical links), sometimes a surprise.',
@@ -114,6 +117,7 @@ export const urlShortener: Domain = {
           {
             id: 'cache-aside',
             label: 'Cache-aside (read on miss)',
+            vendors: ['Redis', 'Memcached', 'AWS ElastiCache', 'Azure Cache for Redis'],
             isDefault: true,
             summary:
               'Check the cache first. On a hit, redirect immediately. On a miss, read the database once and store the result so the next click is instant.',
@@ -128,6 +132,7 @@ export const urlShortener: Domain = {
           {
             id: 'no-cache',
             label: 'No cache',
+            vendors: ['PostgreSQL', 'Amazon DynamoDB', 'read replicas'],
             summary: 'Read every redirect straight from the database.',
             whatBreaks:
               'Every click hits the database. One viral link sends a flood of identical reads at a single row, redirect latency climbs, and the thing users feel most gets slow at the worst moment.',
@@ -152,6 +157,7 @@ export const urlShortener: Domain = {
           {
             id: 'kv',
             label: 'Key-value store',
+            vendors: ['Amazon DynamoDB', 'Apache Cassandra', 'ScyllaDB', 'Redis'],
             isDefault: true,
             summary: 'A key→value store (DynamoDB / Cassandra-class): key = short code, value = the long URL.',
             whatBreaks:
@@ -165,6 +171,7 @@ export const urlShortener: Domain = {
           {
             id: 'sql',
             label: 'Relational (PostgreSQL)',
+            vendors: ['PostgreSQL', 'MySQL', 'AWS RDS', 'Google Cloud SQL'],
             summary: 'A table of (short_code as primary key, long_url, created_at).',
             whatBreaks:
               'Works perfectly until a single database can no longer keep up with the read and write volume; then you shard by short code and add read replicas — and lose the easy queries you chose SQL for.',

@@ -25,6 +25,12 @@ export interface SwapOption {
   isDefault?: boolean
   /** One-line gist shown under the option button. */
   summary: string
+  /**
+   * Real products that are this choice. For a strategy rather than a product
+   * (optimistic locking, fan-out on write) these are the technologies that
+   * actually implement it — the names you would say out loud in an interview.
+   */
+  vendors?: string[]
   /** Authored prose: what breaks or degrades if you pick this. */
   whatBreaks: string
   /** Authored prose: the honest tradeoffs of this choice. */
@@ -177,6 +183,10 @@ export interface ComponentDoc {
   oneLiner: string
   /** ~100-word plain-English explanation of what it is and why it exists. */
   what: string
-  /** Common variants / flavors of this component. */
-  types: { name: string; note: string }[]
+  /**
+   * Common variants / flavors of this component. `vendors` names the real
+   * products that are this variant — the abstraction is what you reason with,
+   * but the product names are what you actually say out loud in an interview.
+   */
+  types: { name: string; note: string; vendors?: string[] }[]
 }

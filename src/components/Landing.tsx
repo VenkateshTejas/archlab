@@ -18,9 +18,11 @@ interface Props {
   onPatterns: () => void
   /** Open the components-101 reference library. */
   onComponents: () => void
+  /** Open the build-and-run simulator. */
+  onSimulator: () => void
 }
 
-export function Landing({ onEnter, onPatterns, onComponents }: Props) {
+export function Landing({ onEnter, onPatterns, onComponents, onSimulator }: Props) {
   return (
     <div className="landing">
       <div className="landing__inner">
@@ -43,6 +45,9 @@ export function Landing({ onEnter, onPatterns, onComponents }: Props) {
             </button>
             <button className="landing__btn landing__btn--patterns" onClick={onPatterns}>
               Patterns
+            </button>
+            <button className="landing__btn landing__btn--sim" onClick={onSimulator}>
+              Simulator
             </button>
           </div>
         </header>
@@ -100,6 +105,18 @@ export function Landing({ onEnter, onPatterns, onComponents }: Props) {
               </button>
             )
           })}
+        </div>
+
+        <div className="landing__build">
+          <div className="landing__build-k">Or build one yourself</div>
+          <p className="landing__build-b">
+            The <strong>Simulator</strong> is the other half: place components on a board, wire them
+            together, pick each one&rsquo;s variant — then run traffic through it and watch where it
+            gives out. Four acts: warm-up, normal load, a spike, and a failure.
+          </p>
+          <button className="landing__build-go" onClick={onSimulator}>
+            Open the Simulator →
+          </button>
         </div>
 
         <div className="landing__features">

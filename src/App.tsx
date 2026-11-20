@@ -19,6 +19,7 @@ import { InspectorPanel } from './components/InspectorPanel'
 import { DomainBrief } from './components/DomainBrief'
 import { PatternsView } from './components/PatternsView'
 import { ComponentsView } from './components/ComponentsView'
+import { SimulatorView } from './components/SimulatorView'
 import { CategoryInfo, CATEGORY_META } from './components/CategoryInfo'
 import { Landing } from './components/Landing'
 import { layoutDomain } from './layout'
@@ -46,6 +47,8 @@ export function App() {
   const [quizMode, setQuizMode] = useState(false)
   const [showPatterns, setShowPatterns] = useState(false)
   const [showComponents, setShowComponents] = useState(false)
+  const [showSimulator, setShowSimulator] = useState(false)
+  const [docId, setDocId] = useState<string | null>(null)
   const [showLanding, setShowLanding] = useState(true)
   const [panelCollapsed, setPanelCollapsed] = useState(false)
   const [choicesByDomain, setChoicesByDomain] = useState<Record<string, Choices>>(() =>
@@ -204,13 +207,22 @@ export function App() {
   )
 
   // ── Browser-history navigation: Back/Forward move between top-level views ──
-  type Nav = { landing: boolean; components: boolean; patterns: boolean; domainId: string }
+  type Nav = {
+    landing: boolean
+    components: boolean
+    patterns: boolean
+    simulator: boolean
+    domainId: string
+    docId?: string | null
+  }
 
   function applyNav(n: Nav) {
     setShowLanding(n.landing)
     setShowComponents(n.components)
     setShowPatterns(n.patterns)
+    setShowSimulator(n.simulator)
     setActiveDomainId(n.domainId)
+    setDocId(n.docId ?? null)
     setSelectedNodeId(null)
     setSelectedCategory(null)
   }
@@ -220,6 +232,7 @@ export function App() {
       landing: false,
       components: false,
       patterns: false,
+      simulator: false,
       domainId: activeDomainId,
       ...partial,
     }
@@ -228,7 +241,13 @@ export function App() {
   }
 
   useEffect(() => {
-    const home: Nav = { landing: true, components: false, patterns: false, domainId: domains[0].id }
+    const home: Nav = {
+      landing: true,
+      components: false,
+      patterns: false,
+      simulator: false,
+      domainId: domains[0].id,
+    }
     // Seed the first entry (the landing screen) so Back has somewhere to return to.
     window.history.replaceState(home, '')
     const onPop = (e: PopStateEvent) => applyNav((e.state as Nav) ?? home)
@@ -284,7 +303,7 @@ export function App() {
   )
 
   // The architecture dropdown + swap controls only belong to the canvas view.
-  const inDomainView = !showComponents && !showPatterns
+  const inDomainView = !showComponents && !showPatterns && !showSimulator
 
   if (showLanding) {
     return (
@@ -292,6 +311,7 @@ export function App() {
         onEnter={(id) => pushNav(id ? { domainId: id } : {})}
         onPatterns={() => pushNav({ patterns: true })}
         onComponents={() => pushNav({ components: true })}
+        onSimulator={() => pushNav({ simulator: true })}
       />
     )
   }
@@ -343,6 +363,14 @@ export function App() {
             >
               Patterns
             </button>
+            <button
+              className={`navtab navtab--simulator ${showSimulator ? 'navtab--on' : ''}`}
+              onClick={() => pushNav(showSimulator ? {} : { simulator: true })}
+              aria-pressed={showSimulator}
+              title={showSimulator ? 'Back to the architecture' : 'Build a design and run traffic through it'}
+            >
+              Simulator
+            </button>
           </div>
         </nav>
         {inDomainView && (
@@ -362,7 +390,9 @@ export function App() {
       </header>
 
       {showComponents ? (
-        <ComponentsView />
+        <ComponentsView initialId={docId} />
+      ) : showSimulator ? (
+        <SimulatorView onOpenDoc={(id) => pushNav({ components: true, docId: id })} />
       ) : showPatterns ? (
         <PatternsView onJump={jumpToNode} />
       ) : (

@@ -71,6 +71,7 @@ export const betting: Domain = {
           {
             id: 'websocket',
             label: 'WebSocket push',
+            vendors: ['Socket.IO', 'AWS API Gateway WebSockets', 'Ably', 'Pusher', 'Centrifugo'],
             isDefault: true,
             summary: 'The connection stays open, and the server pushes new odds the moment they change.',
             whatBreaks:
@@ -84,6 +85,7 @@ export const betting: Domain = {
           {
             id: 'polling',
             label: 'HTTP polling',
+            vendors: ['plain HTTP', 'NGINX'],
             summary: 'Users ask again for the odds every second or two.',
             whatBreaks:
               'A user\'s odds are always as old as the gap between checks — they might bet on odds that already changed. And with thousands of users asking every second, you create a flood of requests on yourself.',
@@ -129,6 +131,7 @@ export const betting: Domain = {
           {
             id: 'event-sourcing',
             label: 'In-memory engine + event log',
+            vendors: ['LMAX Disruptor', 'Apache Kafka', 'KurrentDB (formerly EventStoreDB)', 'Chronicle Queue'],
             isDefault: true,
             summary: 'One worker in memory matches the bets; every bet is also added to a durable event log (a saved list on disk).',
             whatBreaks:
@@ -142,6 +145,7 @@ export const betting: Domain = {
           {
             id: 'db-txn',
             label: 'DB transaction per bet',
+            vendors: ['PostgreSQL transactions', 'MySQL InnoDB', 'AWS RDS'],
             summary: 'Each bet adds a row and updates the balance together in one all-or-nothing database transaction.',
             whatBreaks:
               'When a goal is scored, thousands of bets arrive at once; locks on the same market and on user balances force them through the database one at a time, and response times spike — right when speed matters most.',
@@ -154,6 +158,7 @@ export const betting: Domain = {
           {
             id: 'optimistic-bet',
             label: 'Optimistic concurrency',
+            vendors: ['PostgreSQL version columns', 'DynamoDB conditional writes'],
             summary: 'Read the balance and odds, only write if nothing changed in the meantime, and try again if it did.',
             whatBreaks:
               'During a burst, clashes are the rule, not the exception — so most bets have to try again, adding delay and load at the busiest moment.',
@@ -178,6 +183,7 @@ export const betting: Domain = {
           {
             id: 'redis-pubsub',
             label: 'Redis (KV + pub/sub)',
+            vendors: ['Redis Pub/Sub', 'Valkey', 'AWS ElastiCache', 'NATS'],
             isDefault: true,
             summary: 'Keep the current odds in memory and publish each change to the gateways that subscribed.',
             whatBreaks:
@@ -191,6 +197,7 @@ export const betting: Domain = {
           {
             id: 'db-odds',
             label: 'Read odds from DB',
+            vendors: ['PostgreSQL', 'MySQL', 'read replicas'],
             summary: 'Serve the current odds straight from the main database.',
             whatBreaks:
               'Thousands of users reading odds several times a second pound the database, and it has no built-in way to push updates out — so you are back to users asking over and over. Both speed and load get worse.',
@@ -236,6 +243,7 @@ export const betting: Domain = {
           {
             id: 'double-entry',
             label: 'Double-entry, append-only',
+            vendors: ['TigerBeetle', 'Modern Treasury', 'PostgreSQL append-only tables', 'Apache Kafka'],
             isDefault: true,
             summary: 'Every money movement is written as two matching entries; balances are added up from those entries, never overwritten.',
             whatBreaks:
@@ -249,6 +257,7 @@ export const betting: Domain = {
           {
             id: 'mutable-balance',
             label: 'Mutable balance column',
+            vendors: ['PostgreSQL UPDATE balance', 'MySQL UPDATE'],
             summary: 'Keep one balance number per user and change it in place.',
             whatBreaks:
               'No history — a bug or a lost update quietly corrupts a balance, with no way to check or rebuild what happened. Updates arriving at once can overwrite each other unless you lock carefully.',

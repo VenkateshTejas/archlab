@@ -94,6 +94,7 @@ export const ticketing: Domain = {
           {
             id: 'waiting-room',
             label: 'Virtual Waiting Room',
+            vendors: ['Queue-it', 'Cloudflare Waiting Room', 'AWS Virtual Waiting Room', 'Ticketmaster Smart Queue'],
             isDefault: true,
             summary: 'Line users up at the edge and let them in a few at a time.',
             whatBreaks:
@@ -107,6 +108,7 @@ export const ticketing: Domain = {
           {
             id: 'rate-limit',
             label: 'Rate Limiter only',
+            vendors: ['Kong rate-limiting', 'AWS API Gateway throttling', 'Cloudflare Rate Limiting', 'Envoy ratelimit'],
             summary: 'Cap how many requests each IP/user can send; reject the extras with a 429 "too many requests" error.',
             whatBreaks:
               'Real buyers get rejected during the flood and have to keep retrying with no idea when they will get in. No fairness — whoever retries fastest wins, not whoever came first.',
@@ -150,6 +152,7 @@ export const ticketing: Domain = {
           {
             id: 'async',
             label: 'Async confirm (queue)',
+            vendors: ['AWS SQS', 'Apache Kafka', 'RabbitMQ', 'Google Pub/Sub'],
             isDefault: true,
             summary: 'Hold the seat, take payment, then put the confirmation on a to-do list (a queue) that a background worker finishes later.',
             whatBreaks:
@@ -163,6 +166,7 @@ export const ticketing: Domain = {
           {
             id: 'sync',
             label: 'Synchronous confirm',
+            vendors: ['PostgreSQL transactions', 'MySQL transactions'],
             summary: 'Take payment and write the confirmed booking all in one request.',
             whatBreaks:
               'A slow payment provider keeps a database connection and transaction open the entire time. When busy, you run out of available connections and the lock is held longer, so you can handle fewer buyers at once.',
@@ -194,6 +198,7 @@ export const ticketing: Domain = {
           {
             id: 'redis-ttl',
             label: 'Redis with TTL',
+            vendors: ['Redis (SET NX EX)', 'Valkey', 'AWS ElastiCache'],
             isDefault: true,
             summary: 'SET hold:slot NX EX 480 — a single all-or-nothing claim that expires on its own after 480 seconds.',
             whatBreaks:
@@ -207,6 +212,7 @@ export const ticketing: Domain = {
           {
             id: 'db-rows',
             label: 'DB hold rows',
+            vendors: ['PostgreSQL', 'MySQL', 'AWS RDS'],
             summary: 'Add a hold row with an expires_at time; a scheduled job clears out expired holds.',
             whatBreaks:
               'You now need a background job to release expired holds, and every hold check is a database read/write — more load on the very store you were trying to protect.',
@@ -219,6 +225,7 @@ export const ticketing: Domain = {
           {
             id: 'in-memory',
             label: 'In-process memory',
+            vendors: ['in-process maps', 'Caffeine', 'Guava Cache'],
             summary: 'Keep holds in a lookup table inside the booking service\'s own memory.',
             whatBreaks:
               'Holds disappear on restart and are invisible to other copies of the service — so two servers will happily hold the same seat. Fatal the moment you run more than one copy.',
@@ -244,6 +251,7 @@ export const ticketing: Domain = {
           {
             id: 'unique-index',
             label: 'Partial unique index',
+            vendors: ['PostgreSQL partial unique index', 'MySQL unique key', 'DynamoDB condition expressions'],
             isDefault: true,
             summary:
               'CREATE UNIQUE INDEX ON bookings (slot_id) WHERE status = \'booked\' — the database itself physically refuses the 2nd booking. (A unique index is a rule that forbids duplicate values; "partial" means the rule only applies to rows that match the WHERE condition.)',
@@ -258,6 +266,7 @@ export const ticketing: Domain = {
           {
             id: 'pessimistic',
             label: 'Pessimistic lock (SELECT FOR UPDATE)',
+            vendors: ['PostgreSQL SELECT … FOR UPDATE', 'MySQL InnoDB row locks'],
             summary: 'Lock the seat\'s row so no one else can touch it, check it is free, write, and commit.',
             whatBreaks:
               'On a hot seat, buyers can no longer be served at the same time — every buyer has to wait in line behind that one row lock. Hold the lock while a slow payment runs and you have created your own bottleneck (plus a risk of deadlock if a booking locks several seats in a different order each time).',
@@ -270,6 +279,7 @@ export const ticketing: Domain = {
           {
             id: 'optimistic',
             label: 'Optimistic lock (version column)',
+            vendors: ['PostgreSQL version columns', 'Hibernate @Version', 'DynamoDB conditional writes'],
             summary: 'Read the row\'s version number, then write only WHERE version = N; if it changed, someone beat you, so retry.',
             whatBreaks:
               'When many buyers hit the same seat, almost all of them lose the check-and-write and have to retry — a retry storm that wastes effort and adds delay for exactly the hot seats you care about.',
@@ -282,6 +292,7 @@ export const ticketing: Domain = {
           {
             id: 'redis-lock',
             label: 'Redis distributed lock',
+            vendors: ['Redis Redlock', 'Redisson', 'etcd leases', 'ZooKeeper locks'],
             summary: 'Grab a Redis lock (Redlock) before touching the seat.',
             whatBreaks:
               'You move correctness *out* of the durable database and into a best-effort lock. A pause (from garbage collection or the OS pausing your process, or more rarely clock skew) between grabbing the lock and using it can let the lock\'s lease expire while you still think you hold it — two holders proceed, and now nothing in the database stops the double-write.',
