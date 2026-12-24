@@ -1598,6 +1598,36 @@ button.pmatrix__cell:focus-visible {
   line-height: 1.45;
 }
 
+/* With room for both, the explainer and its types sit side by side and fill the
+   pane. Narrower than this, they stack. */
+@media (min-width: 1100px) {
+  .components__detail {
+    display: grid;
+    grid-template-columns: min(45%, 600px) minmax(0, 1fr);
+    align-content: start;
+    column-gap: clamp(36px, 4vw, 64px);
+    max-width: none;
+  }
+  .comp-detail__what { font-size: 15px; }
+  .comp-detail__types { grid-template-columns: 1fr; }
+}
+/* A big screen gets bigger type too, so the page isn't lost in the space. */
+@media (min-width: 1600px) {
+  .components__detail { padding: 44px 56px 72px; }
+  .comp-detail__name { font-size: 34px; }
+  .comp-detail__one { font-size: 18px; margin-bottom: 22px; }
+  .comp-detail__what { font-size: 17px; }
+  .comp-detail__types { gap: 14px; }
+  .comp-type { padding: 16px 20px; }
+  .comp-type__name { font-size: 16px; }
+  .comp-type__note { font-size: 14px; }
+  .comp-type .vendor-pill { font-size: 12px; padding: 3px 9px; }
+}
+/* Wider still, one column of cards would be mostly empty card. */
+@media (min-width: 1840px) {
+  .comp-detail__types { grid-template-columns: 1fr 1fr; }
+}
+
 /* ───────────── vendor pills ─────────────
    The products that implement an abstraction. One pill, used by Components
    101, the architecture inspector and the simulator. */

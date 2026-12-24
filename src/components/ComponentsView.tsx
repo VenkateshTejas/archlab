@@ -43,27 +43,32 @@ export function ComponentsView({ initialId }: { initialId?: string }) {
       </div>
 
       <section className="components__detail" key={doc.id}>
-        <div className="comp-detail__cat">
-          <span className={`legend__dot legend__dot--${doc.category}`} />
-          {CATEGORY_META[doc.category].label}
+        {/* two groups, so a wide screen can set them side by side */}
+        <div>
+          <div className="comp-detail__cat">
+            <span className={`legend__dot legend__dot--${doc.category}`} />
+            {CATEGORY_META[doc.category].label}
+          </div>
+          <h1 className="comp-detail__name">{doc.name}</h1>
+          <p className="comp-detail__one">{doc.oneLiner}</p>
+          <p className="comp-detail__what">{doc.what}</p>
         </div>
-        <h1 className="comp-detail__name">{doc.name}</h1>
-        <p className="comp-detail__one">{doc.oneLiner}</p>
-        <p className="comp-detail__what">{doc.what}</p>
 
-        <div className="comp-detail__typesh">Common types</div>
-        <div className="comp-detail__types">
-          {doc.types.map((t) => (
-            <div key={t.name} className={`comp-type comp-type--${doc.category}`}>
-              <div className="comp-type__name">{t.name}</div>
-              <div className="comp-type__note">{t.note}</div>
-              {t.vendors && (
-                <div className="comp-type__vendors">
-                  <VendorPills vendors={t.vendors} />
-                </div>
-              )}
-            </div>
-          ))}
+        <div>
+          <div className="comp-detail__typesh">Common types</div>
+          <div className="comp-detail__types">
+            {doc.types.map((t) => (
+              <div key={t.name} className={`comp-type comp-type--${doc.category}`}>
+                <div className="comp-type__name">{t.name}</div>
+                <div className="comp-type__note">{t.note}</div>
+                {t.vendors && (
+                  <div className="comp-type__vendors">
+                    <VendorPills vendors={t.vendors} />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       </section>
     </div>
