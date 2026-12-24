@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
+import { roleName } from '../archNode'
 import type { ArchNode, SwapOption } from '../types'
+import { VendorPills } from './VendorPills'
 
 type TabId = 'break' | 'trade' | 'why'
 
 /** The three angles on a decision, as tabs — one visible at a time. */
-const CONSEQUENCE_TABS: { id: TabId; label: string; field: keyof SwapOption }[] = [
-  { id: 'break', label: 'What breaks', field: 'whatBreaks' },
-  { id: 'trade', label: 'Tradeoffs', field: 'tradeoffs' },
-  { id: 'why', label: 'Why pick it', field: 'why' },
+const CONSEQUENCE_TABS: { id: TabId; label: string; prose: (o: SwapOption) => string }[] = [
+  { id: 'break', label: 'What breaks', prose: (o) => o.whatBreaks },
+  { id: 'trade', label: 'Tradeoffs', prose: (o) => o.tradeoffs },
+  { id: 'why', label: 'Why pick it', prose: (o) => o.why },
 ]
 
 interface Props {
@@ -39,7 +41,7 @@ export function InspectorPanel({
 
   const decision = node.decision
   const activeOption = decision?.options.find((o) => o.id === activeOptionId)
-  const showConsequence = !quizMode || revealed
+  const awaitingGuess = quizMode && !revealed
 
   return (
     <aside className="inspector">
@@ -47,7 +49,7 @@ export function InspectorPanel({
         ×
       </button>
       <div className="inspector__role">
-        <div className="inspector__nodename">{node.label.replace(/\s*\(.*\)$/, '')}</div>
+        <div className="inspector__nodename">{roleName(node.label)}</div>
       </div>
 
       <div className="istep">
@@ -83,14 +85,10 @@ export function InspectorPanel({
                     {opt.isDefault && <span className="opt__badge">recommended</span>}
                   </div>
                   <div className="opt__summary">{opt.summary}</div>
-                  {isActive && opt.vendors && opt.vendors.length > 0 && (
+                  {isActive && opt.vendors && (
                     <div className="opt__vendors">
                       <span className="opt__vendors-label">In the real world</span>
-                      {opt.vendors.map((v) => (
-                        <span key={v} className="vendor-pill">
-                          {v}
-                        </span>
-                      ))}
+                      <VendorPills vendors={opt.vendors} />
                     </div>
                   )}
                 </button>
@@ -102,7 +100,7 @@ export function InspectorPanel({
             <div className="istep__label">③ See what it costs you</div>
           </div>
 
-          {activeOption && quizMode && !revealed && (
+          {activeOption && awaitingGuess && (
             <div className="quiz-gate">
               <p className="quiz-gate__prompt">
                 <strong>Predict first.</strong> With <em>{activeOption.label}</em> selected — what
@@ -115,7 +113,7 @@ export function InspectorPanel({
             </div>
           )}
 
-          {activeOption && showConsequence && (
+          {activeOption && !awaitingGuess && (
             <div className="consequence">
               {/* One answer at a time. The three angles are the same three the
                   data always carried — reading them as a wall buried the point. */}
@@ -133,7 +131,7 @@ export function InspectorPanel({
                 ))}
               </div>
               <p className={`ctab__body ctab__body--${tab}`} role="tabpanel">
-                {activeOption[CONSEQUENCE_TABS.find((t) => t.id === tab)!.field]}
+                {CONSEQUENCE_TABS.find((t) => t.id === tab)!.prose(activeOption)}
               </p>
               {tab === 'break' && activeOption.affects.length > 0 && (
                 <p
@@ -142,8 +140,8 @@ export function InspectorPanel({
                   }`}
                 >
                   {activeOption.isDefault
-                    ? `Lit up on the canvas: ${activeOption.affects.length} component${activeOption.affects.length > 1 ? 's' : ''} this touches.`
-                    : `⚠ Breaking downstream: ${activeOption.affects.length} component${activeOption.affects.length > 1 ? 's' : ''}, pulsing red on the canvas.`}
+                    ? `Lit up on the canvas: ${countComponents(activeOption.affects)} this touches.`
+                    : `⚠ Breaking downstream: ${countComponents(activeOption.affects)}, pulsing red on the canvas.`}
                 </p>
               )}
             </div>
@@ -152,4 +150,8 @@ export function InspectorPanel({
       )}
     </aside>
   )
+}
+
+function countComponents(ids: string[]): string {
+  return `${ids.length} component${ids.length > 1 ? 's' : ''}`
 }

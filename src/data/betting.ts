@@ -9,6 +9,8 @@ import type { Domain } from '../types'
 export const betting: Domain = {
   id: 'betting',
   name: 'Live Betting Exchange',
+  shortName: 'Betting',
+  accent: '#b07cff',
   tagline: 'Send odds to users as they change, take a flood of bets at once, and get the money exactly right.',
   referenceNote:
     'Based on a live in-play betting exchange, where users bet against each other (peer-to-peer, like Betfair) and the odds come from users\' own buy/sell orders (the order book). When a goal is scored, everyone bets at once, so the system gets a sudden flood of writes and the money math has to be perfect. (A regular sportsbook works differently: a separate pricing engine sets the odds and you bet against the house, not other users.)',
@@ -43,28 +45,24 @@ export const betting: Domain = {
       label: 'Client',
       category: 'client',
       role: 'Web and mobile apps. Listens for a live stream of odds and places bets — often everyone at the same instant a goal goes in.',
-      position: { x: 0, y: 340 },
     },
     {
       id: 'dns',
       label: 'DNS',
       category: 'edge',
       role: 'Turns the website name into an address to connect to, and can send users to a nearby region (using records that pick the lowest-latency option). It is just a lookup, not a stop the traffic passes through — after it, the client connects straight to the load balancer.',
-      position: { x: 220, y: 180 },
     },
     {
       id: 'lb',
       label: 'Load Balancer',
       category: 'edge',
       role: 'Spreads incoming bet requests evenly across the gateway servers and checks that each one is healthy.',
-      position: { x: 440, y: 340 },
     },
     {
       id: 'oddsGateway',
       label: 'Odds Delivery',
       category: 'edge',
       role: 'Keeps open connections to thousands of users and pushes the always-changing odds to them. It listens to the odds cache and forwards each update out to everyone.',
-      position: { x: 680, y: 120 },
       decision: {
         question: 'How do we get live odds to users?',
         options: [
@@ -103,28 +101,24 @@ export const betting: Domain = {
       label: 'Bet API Gateway',
       category: 'edge',
       role: 'The front door for placing bets: handles the secure connection (TLS), checks who the user is, and caps how many requests they can send, all before a bet reaches the risk checks and the engine.',
-      position: { x: 680, y: 400 },
     },
     {
       id: 'auth',
       label: 'Auth Service',
       category: 'compute',
       role: 'Confirms the user is logged in, and that their account is verified and allowed to bet (identity checks and location rules — KYC and jurisdiction gating).',
-      position: { x: 680, y: 580 },
     },
     {
       id: 'riskSvc',
       label: 'Risk / Limits Service',
       category: 'compute',
       role: 'Runs checks before a bet reaches the engine: responsible-gambling limits, and — most importantly — it places a HOLD on the stake right away (setting that money aside), rather than just reading the balance (which might be out of date). Without that hold, many bets arriving at once could each see enough money and, together, spend more than the user has. The hold is done as one all-or-nothing step that subtracts from an always-accurate "money available" counter (later checked against the ledger). A quick read of the balance is only for speed — it is never what keeps the bets in order.',
-      position: { x: 940, y: 440 },
     },
     {
       id: 'matchingEngine',
       label: 'Bet Matching Engine',
       category: 'compute',
       role: 'Takes in bets when a burst of them arrives at the same time — the busiest, most fought-over spot, which the whole design is built around. On an exchange, a bet is matched against other users\' opposing offers (bets for and against, called back and lay); whatever is left unmatched waits in the order book (the list of pending offers), and the best available offers there *are* the current odds.',
-      position: { x: 940, y: 200 },
       decision: {
         question: 'How do we take bets correctly during a spike (a goal just happened)?',
         options: [
@@ -176,7 +170,6 @@ export const betting: Domain = {
       label: 'Odds Cache (Redis)',
       category: 'cache',
       role: 'Keeps the current odds in memory and has a publish/subscribe channel that sends each update out to every odds-delivery server.',
-      position: { x: 1200, y: 80 },
       decision: {
         question: 'What stores the live odds and sends them out to everyone?',
         options: [
@@ -215,28 +208,24 @@ export const betting: Domain = {
       label: 'Event Log (Kafka)',
       category: 'queue',
       role: 'A durable, in-order, add-only log of every bet — the official record you replay to rebuild the engine\'s state and to drive payouts.',
-      position: { x: 1200, y: 300 },
     },
     {
       id: 'settlementSvc',
       label: 'Settlement Service',
       category: 'compute',
       role: 'When the official result arrives (from the results feed), it matches that outcome against the open bets in the event log, works out who won, and records the money in and out in the ledger — in a way that is safe to repeat, so replaying it never pays anyone twice. You cannot tell who won from the bet log alone; you need the official result.',
-      position: { x: 1200, y: 500 },
     },
     {
       id: 'resultsFeed',
       label: 'Results Feed',
       category: 'external',
       role: 'An outside data feed that provides the official outcome of the event (final score or market result). You cannot pay out without it: the bet log says who bet what, and the results feed says what actually happened.',
-      position: { x: 960, y: 640 },
     },
     {
       id: 'ledger',
       label: 'Settlement Ledger',
       category: 'datastore',
       role: 'Records stake holds, settlements, payouts, and balances — it must always add up to the cent and stay fully checkable.',
-      position: { x: 1440, y: 360 },
       decision: {
         question: 'How do we track the money so it is always correct?',
         options: [
@@ -275,7 +264,6 @@ export const betting: Domain = {
       label: 'Observability',
       category: 'compute',
       role: 'Metrics, logs, and traces — engine response times, how many bets go through, and alerts if the ledger stops adding up. In money systems, the thing you fear most is the books quietly not balancing.',
-      position: { x: 1440, y: 120 },
     },
   ],
   edges: [

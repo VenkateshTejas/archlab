@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import type { Challenge, Finding, SimReport as Report } from '../sim/types'
+import { fmtTotal } from '../sim/format'
 import { kitByKind } from '../sim/kit'
+import type { Challenge, Finding, SimReport as Report } from '../sim/types'
 
 interface Props {
   challenge: Challenge
@@ -16,6 +17,9 @@ const VERDICT_COPY = {
   'holds-but': { label: 'Holds, with caveats', tone: 'warn' },
   breaks: { label: 'This breaks', tone: 'bad' },
 } as const
+
+const SEVERITY_ORDER = { critical: 0, major: 1, minor: 2 }
+const rank = (f: Finding) => SEVERITY_ORDER[f.severity ?? 'minor']
 
 /**
  * The payoff screen. Three groups, in the order a reviewer would read them:
@@ -33,7 +37,6 @@ export function SimReport({ challenge, report, onFocusNode, onLoadReference, onR
   const tradeoffs = report.findings.filter((f) => f.kind === 'tradeoff')
 
   const { stats } = report
-  const overBudget = stats.p99Ms > stats.p99BudgetMs
 
   return (
     <aside className="sim-panel sim-panel--report">
@@ -59,40 +62,25 @@ export function SimReport({ challenge, report, onFocusNode, onLoadReference, onR
           v={`${stats.p99Ms}ms`}
           k="p99 latency"
           sub={`budget ${stats.p99BudgetMs}ms`}
-          bad={overBudget}
+          bad={stats.p99Ms > stats.p99BudgetMs}
         />
         <Stat v={`${stats.dropPct}%`} k="requests dropped" sub="at worst" bad={stats.dropPct > 5} />
         <Stat
-          v={fmt(stats.peakServedRps)}
+          v={fmtTotal(stats.peakServedRps)}
           k="peak served"
-          sub={`of ${fmt(stats.peakOfferedRps)} offered`}
+          sub={`of ${fmtTotal(stats.peakOfferedRps)} offered`}
         />
-        <Stat v={`$${fmt(stats.costPerMonth)}`} k="per month" sub="order of magnitude" />
+        <Stat v={`$${fmtTotal(stats.costPerMonth)}`} k="per month" sub="order of magnitude" />
       </div>
 
-      {breaks.length > 0 && (
-        <Section title="What breaks" tone="bad" count={breaks.length}>
-          {breaks.map((f, i) => (
-            <FindingCard key={i} f={f} onFocusNode={onFocusNode} />
-          ))}
-        </Section>
-      )}
-
-      {holds.length > 0 && (
-        <Section title="What holds up" tone="good" count={holds.length}>
-          {holds.map((f, i) => (
-            <FindingCard key={i} f={f} onFocusNode={onFocusNode} />
-          ))}
-        </Section>
-      )}
-
-      {tradeoffs.length > 0 && (
-        <Section title="Trade-offs you have taken on" tone="warn" count={tradeoffs.length}>
-          {tradeoffs.map((f, i) => (
-            <FindingCard key={i} f={f} onFocusNode={onFocusNode} />
-          ))}
-        </Section>
-      )}
+      <Findings title="What breaks" tone="bad" findings={breaks} onFocusNode={onFocusNode} />
+      <Findings title="What holds up" tone="good" findings={holds} onFocusNode={onFocusNode} />
+      <Findings
+        title="Trade-offs you have taken on"
+        tone="warn"
+        findings={tradeoffs}
+        onFocusNode={onFocusNode}
+      />
 
       <div className="sim-lesson">
         <div className="sim-lesson__k">The transferable lesson</div>
@@ -142,50 +130,48 @@ export function SimReport({ challenge, report, onFocusNode, onLoadReference, onR
   )
 }
 
-function rank(f: Finding): number {
-  return f.severity === 'critical' ? 0 : f.severity === 'major' ? 1 : 2
-}
-
-function Section({
+/** One group of findings. Trade-offs start folded: they are true of any design. */
+function Findings({
   title,
   tone,
-  count,
-  children,
+  findings,
+  onFocusNode,
 }: {
   title: string
-  tone: string
-  count: number
-  children: React.ReactNode
+  tone: 'bad' | 'good' | 'warn'
+  findings: Finding[]
+  onFocusNode: Props['onFocusNode']
 }) {
   const [open, setOpen] = useState(tone !== 'warn')
+  if (!findings.length) return null
   return (
     <div className={`sim-sec sim-sec--${tone}`}>
       <button className="sim-sec__head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="sim-sec__dot" />
         <span className="sim-sec__title">{title}</span>
-        <span className="sim-sec__count">{count}</span>
+        <span className="sim-sec__count">{findings.length}</span>
         <span className={`sim-sec__chev ${open ? 'sim-sec__chev--open' : ''}`}>›</span>
       </button>
-      {open && <div className="sim-sec__body">{children}</div>}
+      {open && (
+        <div className="sim-sec__body">
+          {findings.map((f, i) => (
+            <FindingCard key={i} f={f} onFocusNode={onFocusNode} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
-function FindingCard({
-  f,
-  onFocusNode,
-}: {
-  f: Finding
-  onFocusNode: (id: string | null) => void
-}) {
-  const linked = Boolean(f.nodeId)
+function FindingCard({ f, onFocusNode }: { f: Finding; onFocusNode: Props['onFocusNode'] }) {
+  const { nodeId } = f
   return (
     <div
       className={`finding finding--${f.kind} ${f.severity ? `finding--${f.severity}` : ''} ${
-        linked ? 'finding--linked' : ''
+        nodeId ? 'finding--linked' : ''
       }`}
-      onMouseEnter={() => linked && onFocusNode(f.nodeId!)}
-      onMouseLeave={() => linked && onFocusNode(null)}
+      onMouseEnter={nodeId ? () => onFocusNode(nodeId) : undefined}
+      onMouseLeave={nodeId ? () => onFocusNode(null) : undefined}
     >
       <div className="finding__title">
         {f.severity === 'critical' && <span className="finding__sev">critical</span>}
@@ -204,10 +190,4 @@ function Stat({ v, k, sub, bad }: { v: string; k: string; sub?: string; bad?: bo
       {sub && <span className="sim-stat__s">{sub}</span>}
     </div>
   )
-}
-
-function fmt(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${Math.round(n / 1000)}k`
-  return `${Math.round(n)}`
 }

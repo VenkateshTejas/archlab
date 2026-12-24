@@ -1,3 +1,7 @@
+import { ecommerce } from '../data/ecommerce'
+import { socialMedia } from '../data/socialMedia'
+import { ticketing } from '../data/ticketing'
+import { urlShortener } from '../data/urlShortener'
 import type { Challenge } from './types'
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -7,8 +11,9 @@ import type { Challenge } from './types'
 // blind, run it, and then go read the reference design for the same problem.
 // The `checks` are the hand-written judgement: they are written against
 // *capabilities*, not component names, so "somewhere to make a claim atomic"
-// is satisfied by a SQL transaction OR a conditional write OR a lock — which
-// is the truth, and is exactly the judgement an interview is probing.
+// is satisfied by a SQL transaction OR a conditional write — but deliberately
+// not by a lock in a cache, which can expire mid-operation. That distinction
+// is exactly the judgement an interview is probing.
 // ──────────────────────────────────────────────────────────────────────────
 
 export const challenges: Challenge[] = [
@@ -16,7 +21,7 @@ export const challenges: Challenge[] = [
   {
     id: 'url',
     name: 'URL Shortener',
-    accent: '#ff7eb6',
+    accent: urlShortener.accent,
     tagline: 'Mostly reads. Then one link hits the front page.',
     brief:
       'Short links in, redirects out. Creating a link is rare; following one is constant — roughly a hundred clicks for every link made. Build something that turns a short code back into a URL in under 100ms, and does not fall over when a single link goes viral.',
@@ -139,7 +144,7 @@ export const challenges: Challenge[] = [
   {
     id: 'ticketing',
     name: 'Ticket Drop',
-    accent: '#e0a52a',
+    accent: ticketing.accent,
     tagline: '50,000 people, 2,000 seats, one moment.',
     brief:
       'Tickets go on sale at 10:00. Tens of thousands of people are already holding the page, and they all click at the same second. Sell every seat exactly once, tell everyone else honestly that it is gone, and do not fall over while doing it.',
@@ -278,7 +283,7 @@ export const challenges: Challenge[] = [
   {
     id: 'social',
     name: 'Social Feed',
-    accent: '#22c3d6',
+    accent: socialMedia.accent,
     tagline: 'Reads crush writes. Then a celebrity posts.',
     brief:
       'A personalised feed for millions of people. Posting is rare; scrolling is constant. Each feed has to assemble posts from everyone a user follows, with images, fast enough that the scroll never stutters.',
@@ -420,7 +425,7 @@ export const challenges: Challenge[] = [
   {
     id: 'ecommerce',
     name: 'Checkout',
-    accent: '#3fb950',
+    accent: ecommerce.accent,
     tagline: 'Never oversell. Never double-charge. Especially on a retry.',
     brief:
       'A customer hits Place Order. You must reserve stock, charge a card through a provider you do not control, and create an order — and the network will time out somewhere in the middle of that at least once a day.',

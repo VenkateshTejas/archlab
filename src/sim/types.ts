@@ -228,7 +228,7 @@ export interface GraphQuery {
 export interface Challenge {
   id: string
   name: string
-  /** Accent colour — matches the sibling domain's card on the landing page. */
+  /** Accent colour — taken from the sibling domain, so the two always match. */
   accent: string
   tagline: string
   /** The situation, in two or three sentences. */
@@ -290,8 +290,6 @@ export interface NodeMetrics {
   latencyMs: number
   /** Down for this phase (chaos). */
   down: boolean
-  /** Receives no traffic — wired wrong, or wired to nothing. */
-  orphan: boolean
 }
 
 export interface PhaseResult {
@@ -307,7 +305,7 @@ export interface PhaseResult {
   bottleneck: string | null
 }
 
-export type FindingKind = 'breaks' | 'holds' | 'tradeoff' | 'missing'
+export type FindingKind = 'breaks' | 'holds' | 'tradeoff'
 
 export interface Finding {
   kind: FindingKind

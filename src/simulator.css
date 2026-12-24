@@ -7,9 +7,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  --sim-good: #3fb950;
   --sim-warn: #e0a52a;
-  --sim-bad: #f0506e;
   --sim-accent: #22c3d6;
 }
 
@@ -49,9 +47,10 @@
   max-width: 68ch;
   margin: 0 0 32px;
 }
+/* Four across, two by two, or a stack — never three and a straggler. */
 .simpick__steps {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(4, 1fr);
   gap: 14px;
   margin-bottom: 40px;
 }
@@ -93,12 +92,17 @@
   color: var(--muted);
   margin-bottom: 12px;
 }
+/* Same reasoning as the landing cards: a short last row stretches to fill. */
 .simpick__cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 16px;
 }
+/* Each card sets --accent to its challenge's own colour. */
 .simcard {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
   text-align: left;
   padding: 20px 18px 18px;
   background: var(--panel);
@@ -107,16 +111,19 @@
   border-radius: 14px;
   cursor: pointer;
   color: inherit;
-  font-family: inherit;
-  transition: transform 0.18s, box-shadow 0.18s, border-color 0.18s;
+  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
 }
-.simcard:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+@media (hover: hover) {
+  .simcard:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    border-color: var(--accent);
+  }
 }
 .simcard__name {
   font-size: 18px;
   font-weight: 800;
+  color: var(--accent);
 }
 .simcard__tag {
   font-size: 13px;
@@ -133,7 +140,9 @@
 .simcard__go {
   font-size: 12px;
   font-weight: 700;
-  margin-top: 14px;
+  color: var(--accent);
+  margin-top: auto; /* pinned, so they line up across a row */
+  padding-top: 14px;
 }
 
 /* ───────────── builder shell ───────────── */
@@ -155,15 +164,16 @@
   background: none;
   border: none;
   color: var(--muted);
-  font-family: inherit;
   font-size: 13px;
   cursor: pointer;
   padding: 4px 6px;
   border-radius: 7px;
 }
-.sim-bar__back:hover {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.05);
+@media (hover: hover) {
+  .sim-bar__back:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.05);
+  }
 }
 .sim-bar__title {
   font-size: 15px;
@@ -180,7 +190,6 @@
 
 /* ───────────── buttons ───────────── */
 .sim-btn {
-  font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   padding: 8px 14px;
@@ -189,14 +198,17 @@
   background: var(--panel-2);
   color: var(--text);
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s ease-out;
 }
-.sim-btn:hover:not(:disabled) {
-  background: #222a39;
-  border-color: #3b4860;
+@media (hover: hover) {
+  .sim-btn:hover:not(:disabled) {
+    background: #222a39;
+    border-color: var(--border-strong);
+  }
 }
-.sim-btn:active:not(:disabled) {
-  transform: translateY(1px);
+.sim-btn:active:not(:disabled),
+.sim-remove:active {
+  transform: scale(0.96);
 }
 .sim-btn:disabled {
   opacity: 0.45;
@@ -216,19 +228,21 @@
   width: 100%;
 }
 .sim-btn--danger {
-  color: var(--sim-bad);
-  border-color: color-mix(in srgb, var(--sim-bad) 35%, transparent);
-  background: color-mix(in srgb, var(--sim-bad) 10%, transparent);
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 35%, transparent);
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
 }
 .sim-btn--run {
-  color: #06240e;
-  background: var(--sim-good);
-  border-color: var(--sim-good);
+  color: var(--on-good);
+  background: var(--good);
+  border-color: var(--good);
   font-weight: 700;
 }
-.sim-btn--run:hover:not(:disabled) {
-  background: #4fd163;
-  border-color: #4fd163;
+@media (hover: hover) {
+  .sim-btn--run:hover:not(:disabled) {
+    background: var(--good-bright);
+    border-color: var(--good-bright);
+  }
 }
 .sim-btn--running {
   background: var(--sim-warn);
@@ -313,9 +327,11 @@
   border-radius: 8px;
   transition: background 0.12s, border-color 0.12s;
 }
-.kit-item:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: var(--border);
+@media (hover: hover) {
+  .kit-item:hover {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: var(--border);
+  }
 }
 /* The whole row is still a click target for adding; the explicit +/- pair
    sits beside it so removing is as obvious as adding. */
@@ -324,7 +340,6 @@
   min-width: 0;
   text-align: left;
   padding: 3px 0;
-  font-family: inherit;
   font-size: 12.5px;
   color: var(--text);
   background: transparent;
@@ -353,7 +368,6 @@
   height: 20px;
   display: grid;
   place-items: center;
-  font-family: inherit;
   font-size: 14px;
   line-height: 1;
   color: var(--muted);
@@ -367,13 +381,15 @@
   opacity: 0.25;
   cursor: not-allowed;
 }
-.kit-item__btn--plus:hover:not(:disabled) {
-  color: #06240e;
-  background: var(--sim-good);
-}
-.kit-item__btn--minus:hover:not(:disabled) {
-  color: #fff;
-  background: var(--sim-bad);
+@media (hover: hover) {
+  .kit-item__btn--plus:hover:not(:disabled) {
+    color: var(--on-good);
+    background: var(--good);
+  }
+  .kit-item__btn--minus:hover:not(:disabled) {
+    color: #fff;
+    background: var(--bad);
+  }
 }
 .kit-item__n {
   font-size: 10px;
@@ -399,19 +415,12 @@
   width: 184px;
   background: var(--panel);
   border: 1.5px solid var(--border);
-  border-left-width: 4px;
+  border-left: 4px solid var(--cat);
   border-radius: 11px;
   padding: 8px 11px 9px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
   transition: box-shadow 0.18s, border-color 0.18s, transform 0.18s;
 }
-.snode--client { border-left-color: var(--c-client); }
-.snode--edge { border-left-color: var(--c-edge); }
-.snode--compute { border-left-color: var(--c-compute); }
-.snode--cache { border-left-color: var(--c-cache); }
-.snode--datastore { border-left-color: var(--c-datastore); }
-.snode--queue { border-left-color: var(--c-queue); }
-.snode--external { border-left-color: var(--c-external); }
 
 .snode__head {
   display: flex;
@@ -446,14 +455,15 @@
   white-space: nowrap;
 }
 .snode__handle {
-  width: 9px !important;
-  height: 9px !important;
-  background: var(--panel-2) !important;
-  border: 1.5px solid #4a5a73 !important;
+  width: 9px;
+  height: 9px;
+  border-width: 1.5px;
 }
-.snode__handle:hover {
-  background: var(--sim-good) !important;
-  border-color: var(--sim-good) !important;
+@media (hover: hover) {
+  .snode__handle:hover {
+    background: var(--good);
+    border-color: var(--good);
+  }
 }
 
 /* the live load gauge — the thing that makes a run worth watching */
@@ -470,11 +480,11 @@
 .snode__fill {
   height: 100%;
   border-radius: 3px;
-  background: var(--sim-good);
+  background: var(--good);
   transition: width 0.7s cubic-bezier(0.4, 0, 0.2, 1), background 0.4s;
 }
 .snode--hot .snode__fill { background: var(--sim-warn); }
-.snode--over .snode__fill { background: var(--sim-bad); }
+.snode--over .snode__fill { background: var(--bad); }
 .snode__over {
   position: absolute;
   inset: 0;
@@ -498,7 +508,7 @@
 .snode__rps { color: var(--muted); }
 .snode__pct { color: var(--muted); font-weight: 700; }
 .snode--hot .snode__pct { color: var(--sim-warn); }
-.snode--over .snode__pct { color: var(--sim-bad); }
+.snode--over .snode__pct { color: var(--bad); }
 .snode__offpath {
   margin-top: 7px;
   font-size: 9.5px;
@@ -514,13 +524,13 @@
   border-color: color-mix(in srgb, var(--sim-warn) 60%, var(--border));
 }
 .snode--over {
-  border-color: var(--sim-bad);
-  box-shadow: 0 0 0 2px var(--sim-bad), 0 0 26px rgba(240, 80, 110, 0.45);
+  border-color: var(--bad);
+  box-shadow: 0 0 0 2px var(--bad), 0 0 26px rgba(240, 80, 110, 0.45);
   animation: sim-overload 1.2s ease-in-out infinite;
 }
 @keyframes sim-overload {
-  0%, 100% { box-shadow: 0 0 0 2px var(--sim-bad), 0 0 14px rgba(240, 80, 110, 0.35); }
-  50% { box-shadow: 0 0 0 2px var(--sim-bad), 0 0 30px rgba(240, 80, 110, 0.7); }
+  0%, 100% { box-shadow: 0 0 0 2px var(--bad), 0 0 14px rgba(240, 80, 110, 0.35); }
+  50% { box-shadow: 0 0 0 2px var(--bad), 0 0 30px rgba(240, 80, 110, 0.7); }
 }
 .snode--down {
   opacity: 0.55;
@@ -544,7 +554,7 @@
   white-space: nowrap;
 }
 .snode__flag--over {
-  background: var(--sim-bad);
+  background: var(--bad);
   color: #170409;
 }
 .snode__flag--down {
@@ -553,6 +563,9 @@
 }
 
 /* ───────────── edges + packets ───────────── */
+.sim-canvas .react-flow {
+  --xy-edge-stroke-selected: var(--accent);
+}
 .react-flow__edge-path.fedge {
   stroke: #3a455a;
   stroke-width: 1.6;
@@ -560,7 +573,7 @@
 .react-flow__edge-path.fedge--ok { stroke: rgba(63, 185, 80, 0.42); stroke-width: 2; }
 .react-flow__edge-path.fedge--hot { stroke: rgba(224, 165, 42, 0.5); stroke-width: 2.2; }
 .react-flow__edge-path.fedge--drop { stroke: rgba(240, 80, 110, 0.5); stroke-width: 2.2; }
-.react-flow__edge-path.fedge--selected { stroke: var(--accent); stroke-width: 2.6; }
+.react-flow__edge-path.fedge--selected { stroke-width: 2.6; }
 
 .pk {
   filter: drop-shadow(0 0 5px currentColor);
@@ -574,7 +587,8 @@
   position: absolute;
   top: 14px;
   left: 14px;
-  width: 266px;
+  width: 300px;
+  max-width: calc(100% - 28px);
   padding: 12px 13px 10px;
   border-radius: 13px;
   background: rgba(16, 21, 29, 0.93);
@@ -589,7 +603,7 @@
   from { opacity: 0; transform: translateY(-8px); }
 }
 .hud--spike { border-color: color-mix(in srgb, var(--sim-warn) 45%, var(--border)); }
-.hud--chaos { border-color: color-mix(in srgb, var(--sim-bad) 50%, var(--border)); }
+.hud--chaos { border-color: color-mix(in srgb, var(--bad) 50%, var(--border)); }
 .hud__top {
   display: flex;
   align-items: baseline;
@@ -597,7 +611,7 @@
   flex-wrap: wrap;
 }
 .hud__act {
-  font-size: 9.5px;
+  font-size: 10px;
   letter-spacing: 0.8px;
   text-transform: uppercase;
   color: var(--muted);
@@ -607,7 +621,7 @@
   font-weight: 800;
 }
 .hud--spike .hud__name { color: var(--sim-warn); }
-.hud--chaos .hud__name { color: var(--sim-bad); }
+.hud--chaos .hud__name { color: var(--bad); }
 .hud__load {
   font-size: 10px;
   font-weight: 800;
@@ -642,13 +656,13 @@
   font-variant-numeric: tabular-nums;
 }
 .hud__stat-k {
-  font-size: 8.5px;
-  letter-spacing: 0.4px;
+  font-size: 10px;
+  letter-spacing: 0.2px;
   text-transform: uppercase;
   color: var(--muted);
 }
-.hud__stat--good .hud__stat-v { color: var(--sim-good); }
-.hud__stat--bad .hud__stat-v { color: var(--sim-bad); }
+.hud__stat--good .hud__stat-v { color: var(--good); }
+.hud__stat--bad .hud__stat-v { color: var(--bad); }
 .hud__bottleneck {
   margin-top: 8px;
   font-size: 10.5px;
@@ -665,11 +679,12 @@
 .hud__progress-fill {
   height: 100%;
   background: var(--sim-accent);
-  animation: hud-sweep 3.6s linear forwards;
+  transform-origin: left;
+  /* How long an act lasts is set inline, from the timer that drives the run. */
+  animation: hud-sweep linear both;
 }
 @keyframes hud-sweep {
-  from { width: 0; }
-  to { width: 100%; }
+  from { transform: scaleX(0); }
 }
 .hud__scrub {
   display: flex;
@@ -677,22 +692,21 @@
   margin-top: 9px;
 }
 .hud__dot {
-  flex: 1;
+  flex: 1; /* act names run from two syllables to four words, so they wrap */
   min-width: 0;
-  padding: 4px 2px;
-  font-family: inherit;
-  font-size: 8.5px;
+  padding: 4px 3px;
+  font-size: 10px;
   line-height: 1.2;
   color: var(--muted);
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid transparent;
   border-radius: 6px;
   cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: balance;
 }
-.hud__dot:hover { color: var(--text); }
+@media (hover: hover) {
+  .hud__dot:hover { color: var(--text); }
+}
 .hud__dot--on {
   color: var(--text);
   font-weight: 700;
@@ -704,13 +718,14 @@
 .sim-empty {
   position: absolute;
   left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(380px, 80%);
+  /* Below the client, which sits dead centre — it's the thing being described. */
+  top: calc(50% + 56px);
+  transform: translateX(-50%);
+  width: min(400px, 80%);
   text-align: center;
-  padding: 22px;
+  padding: 20px 22px;
   border-radius: 14px;
-  background: rgba(22, 27, 34, 0.9);
+  background: var(--panel);
   border: 1px dashed var(--border);
   pointer-events: auto;
 }
@@ -794,7 +809,7 @@
   font-variant-numeric: tabular-nums;
 }
 .sim-spec__k {
-  font-size: 9.5px;
+  font-size: 10px;
   letter-spacing: 0.4px;
   text-transform: uppercase;
   color: var(--muted);
@@ -836,14 +851,15 @@
   height: 24px;
   font-size: 15px;
   line-height: 1;
-  font-family: inherit;
   color: var(--text);
   background: transparent;
   border: none;
   border-radius: 6px;
   cursor: pointer;
 }
-.sim-stepper button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+@media (hover: hover) {
+  .sim-stepper button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+}
 .sim-stepper button:disabled { opacity: 0.3; cursor: not-allowed; }
 .sim-stepper__n {
   min-width: 26px;
@@ -863,7 +879,6 @@
   text-align: left;
   width: 100%;
   padding: 10px 11px;
-  font-family: inherit;
   color: inherit;
   background: var(--panel-2);
   border: 1px solid var(--border);
@@ -871,7 +886,9 @@
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 }
-.sim-variant:hover { border-color: #3b4860; }
+@media (hover: hover) {
+  .sim-variant:hover { border-color: var(--border-strong); }
+}
 .sim-variant--on {
   border-color: var(--accent);
   background: rgba(91, 157, 255, 0.08);
@@ -888,11 +905,11 @@
   font-weight: 700;
 }
 .sim-variant__def {
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.4px;
   text-transform: uppercase;
-  color: var(--sim-good);
-  border: 1px solid color-mix(in srgb, var(--sim-good) 40%, transparent);
+  color: var(--good);
+  border: 1px solid color-mix(in srgb, var(--good) 40%, transparent);
   border-radius: 5px;
   padding: 1px 5px;
 }
@@ -915,7 +932,7 @@
 }
 .sim-variant__tag {
   display: inline-block;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.5px;
   text-transform: uppercase;
@@ -925,8 +942,8 @@
   vertical-align: 1px;
 }
 .sim-variant__tag--good {
-  color: var(--sim-good);
-  background: color-mix(in srgb, var(--sim-good) 15%, transparent);
+  color: var(--good);
+  background: color-mix(in srgb, var(--good) 15%, transparent);
 }
 .sim-variant__tag--bad {
   color: var(--sim-warn);
@@ -939,30 +956,17 @@
 }
 .sim-vendors__label {
   display: block;
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.8px;
   text-transform: uppercase;
   color: var(--muted);
   margin-bottom: 6px;
 }
-.sim-vendors__list,
-.vendor-row {
+.sim-vendors__list {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
-.vendor-pill {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.1px;
-  color: #bcd0e6;
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 6px;
-  padding: 2px 7px;
-  white-space: nowrap;
-}
-
 .sim-list {
   margin: 0;
   padding-left: 17px;
@@ -971,7 +975,7 @@
   color: var(--muted);
 }
 .sim-list li { margin-bottom: 6px; }
-.sim-list--pro li::marker { color: var(--sim-good); }
+.sim-list--pro li::marker { color: var(--good); }
 .sim-list--con li::marker { color: var(--sim-warn); }
 .sim-list--req li::marker { color: var(--accent); }
 
@@ -982,7 +986,7 @@
   border: 1px solid color-mix(in srgb, var(--sim-warn) 28%, transparent);
 }
 .sim-hard__k {
-  font-size: 9.5px;
+  font-size: 10px;
   letter-spacing: 0.9px;
   text-transform: uppercase;
   color: var(--sim-warn);
@@ -1013,9 +1017,9 @@
 @keyframes verdict-in {
   from { opacity: 0; transform: scale(0.96) translateY(-6px); }
 }
-.verdict--good { border-color: color-mix(in srgb, var(--sim-good) 45%, transparent); background: color-mix(in srgb, var(--sim-good) 9%, var(--panel-2)); }
+.verdict--good { border-color: color-mix(in srgb, var(--good) 45%, transparent); background: color-mix(in srgb, var(--good) 9%, var(--panel-2)); }
 .verdict--warn { border-color: color-mix(in srgb, var(--sim-warn) 45%, transparent); background: color-mix(in srgb, var(--sim-warn) 9%, var(--panel-2)); }
-.verdict--bad { border-color: color-mix(in srgb, var(--sim-bad) 45%, transparent); background: color-mix(in srgb, var(--sim-bad) 9%, var(--panel-2)); }
+.verdict--bad { border-color: color-mix(in srgb, var(--bad) 45%, transparent); background: color-mix(in srgb, var(--bad) 9%, var(--panel-2)); }
 .verdict__row {
   display: flex;
   align-items: baseline;
@@ -1026,9 +1030,9 @@
   font-weight: 800;
   letter-spacing: -0.2px;
 }
-.verdict--good .verdict__label { color: var(--sim-good); }
+.verdict--good .verdict__label { color: var(--good); }
 .verdict--warn .verdict__label { color: var(--sim-warn); }
-.verdict--bad .verdict__label { color: var(--sim-bad); }
+.verdict--bad .verdict__label { color: var(--bad); }
 .verdict__score {
   font-size: 22px;
   font-weight: 800;
@@ -1056,9 +1060,9 @@
   border-radius: 3px;
   transition: width 0.9s cubic-bezier(0.3, 1, 0.4, 1);
 }
-.verdict__fill--good { background: var(--sim-good); }
+.verdict__fill--good { background: var(--good); }
 .verdict__fill--warn { background: var(--sim-warn); }
-.verdict__fill--bad { background: var(--sim-bad); }
+.verdict__fill--bad { background: var(--bad); }
 
 .sim-stats {
   display: grid;
@@ -1076,14 +1080,14 @@
   border: 1px solid var(--border);
 }
 .sim-stat--bad {
-  border-color: color-mix(in srgb, var(--sim-bad) 38%, transparent);
+  border-color: color-mix(in srgb, var(--bad) 38%, transparent);
 }
 .sim-stat__v {
   font-size: 17px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-.sim-stat--bad .sim-stat__v { color: var(--sim-bad); }
+.sim-stat--bad .sim-stat__v { color: var(--bad); }
 .sim-stat__k {
   font-size: 10px;
   letter-spacing: 0.4px;
@@ -1092,7 +1096,7 @@
 }
 .sim-stat__s {
   font-size: 10px;
-  color: #6b7688;
+  color: var(--muted);
 }
 
 .sim-sec {
@@ -1102,15 +1106,18 @@
   overflow: hidden;
   background: var(--panel-2);
 }
-.sim-sec--bad { border-color: color-mix(in srgb, var(--sim-bad) 32%, transparent); }
-.sim-sec--good { border-color: color-mix(in srgb, var(--sim-good) 28%, transparent); }
+.sim-sec--bad { border-color: color-mix(in srgb, var(--bad) 32%, transparent); }
+.sim-sec--good { border-color: color-mix(in srgb, var(--good) 28%, transparent); }
+.sim-sec__head:focus-visible {
+  outline-offset: -2px; /* .sim-sec clips anything outside itself */
+  border-radius: 10px;
+}
 .sim-sec__head {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
   padding: 10px 12px;
-  font-family: inherit;
   color: inherit;
   background: transparent;
   border: none;
@@ -1122,8 +1129,8 @@
   border-radius: 50%;
   flex: none;
 }
-.sim-sec--bad .sim-sec__dot { background: var(--sim-bad); }
-.sim-sec--good .sim-sec__dot { background: var(--sim-good); }
+.sim-sec--bad .sim-sec__dot { background: var(--bad); }
+.sim-sec--good .sim-sec__dot { background: var(--good); }
 .sim-sec--warn .sim-sec__dot { background: var(--sim-warn); }
 .sim-sec__title {
   flex: 1;
@@ -1161,13 +1168,15 @@
   border: 1px solid var(--border);
   border-left: 3px solid var(--border);
 }
-.finding--breaks { border-left-color: var(--sim-bad); }
-.finding--holds { border-left-color: var(--sim-good); }
+.finding--breaks { border-left-color: var(--bad); }
+.finding--holds { border-left-color: var(--good); }
 .finding--tradeoff { border-left-color: var(--sim-warn); }
 .finding--linked { cursor: pointer; }
-.finding--linked:hover {
-  background: #1b2230;
-  border-color: #3b4860;
+@media (hover: hover) {
+  .finding--linked:hover {
+    background: #1b2230;
+    border-color: var(--border-strong);
+  }
 }
 .finding__title {
   font-size: 12.5px;
@@ -1176,12 +1185,12 @@
 }
 .finding__sev {
   display: inline-block;
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: #170409;
-  background: var(--sim-bad);
+  background: var(--bad);
   border-radius: 4px;
   padding: 1px 5px;
   margin-right: 6px;
@@ -1202,7 +1211,7 @@
   border: 1px solid color-mix(in srgb, var(--sim-accent) 28%, transparent);
 }
 .sim-lesson__k {
-  font-size: 9.5px;
+  font-size: 10px;
   letter-spacing: 0.9px;
   text-transform: uppercase;
   color: var(--sim-accent);
@@ -1270,55 +1279,15 @@
 .sim-disclaimer {
   font-size: 10.5px;
   line-height: 1.6;
-  color: #6b7688;
+  color: var(--muted);
   margin: 14px 0 0;
 }
-
-/* ───────────── landing + nav hooks ───────────── */
-.navtab--simulator { --g: #3fb950; }
-.landing__btn--sim {
-  border-color: rgba(63, 185, 80, 0.45);
-  color: #3fb950;
-}
-.landing__build {
-  margin: 34px 0 10px;
-  padding: 20px 22px;
-  border-radius: 14px;
-  background: linear-gradient(145deg, rgba(63, 185, 80, 0.09), transparent 65%), var(--panel);
-  border: 1px solid color-mix(in srgb, var(--sim-good) 28%, transparent);
-}
-.landing__build-k {
-  font-size: 10px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  color: var(--sim-good);
-  font-weight: 700;
-}
-.landing__build-b {
-  font-size: 14px;
-  line-height: 1.65;
-  color: var(--muted);
-  margin: 9px 0 14px;
-  max-width: 72ch;
-}
-.landing__build-b strong { color: var(--text); }
-.landing__build-go {
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  color: #06240e;
-  background: var(--sim-good);
-  border: none;
-  border-radius: 9px;
-  padding: 9px 16px;
-  cursor: pointer;
-}
-.landing__build-go:hover { background: #4fd163; }
 
 /* ───────────── phone ───────────── */
 @media (max-width: 860px) {
   .sim-panel { width: 324px; }
   .sim-kit { width: 182px; }
+  .simpick__steps { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (max-width: 760px) {
@@ -1379,46 +1348,40 @@
   .hud {
     width: calc(100% - 28px);
   }
-  .hud__stats { grid-template-columns: repeat(4, 1fr); }
+  /* Here the readout lies over the board, so it stays as short as it can. */
+  .hud__dot {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .simpick__title { font-size: 34px; }
   .simpick__lead { font-size: 14px; }
+  .simpick__steps { grid-template-columns: 1fr; }
+  /* Two tidy rows: where you are, then what you can do about it. The title
+     claims the rest of its row, which sends the buttons to the next. */
   .sim-bar { flex-wrap: wrap; }
   .sim-bar__spacer { display: none; }
-  .sim-bar__title { flex: 1 0 auto; }
+  .sim-bar__title { flex: 1 0 calc(100% - 130px); }
+  .sim-bar .sim-btn--run { flex: 1; }
+
+  /* The client is centred below; a full-width card underneath would run into
+     the zoom buttons, so here the hint goes above it — and stays short enough
+     to clear it on a small phone. */
+  .sim-empty {
+    top: 8px;
+    left: 14px;
+    right: 14px;
+    width: auto;
+    transform: none;
+    padding: 10px 14px 11px;
+  }
+  .sim-empty__d { margin: 3px 0 8px; font-size: 11.5px; line-height: 1.4; }
+  .sim-empty .sim-btn { padding: 7px 10px; font-size: 12px; }
 }
 
+/* The packets are SMIL, so the blanket rule in styles.css can't reach them. */
 @media (prefers-reduced-motion: reduce) {
   .pk { display: none; }
-  .snode__over,
-  .sim-btn--running,
-  .snode--over,
-  .hud__progress-fill {
-    animation: none;
-  }
-}
-
-/* ───────────── vendor pills outside the simulator ─────────────
-   Components 101 and the architecture inspector both ground an abstraction in
-   the products that implement it, using the same pill as the simulator. */
-.comp-type__vendors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 9px;
-}
-.opt__vendors {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-top: 10px;
-}
-.opt__vendors-label {
-  font-size: 9px;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin-right: 2px;
 }
 
 /* ───────────── removing things ─────────────
@@ -1436,7 +1399,6 @@
   height: 22px;
   display: grid;
   place-items: center;
-  font-family: inherit;
   font-size: 14px;
   line-height: 1;
   color: var(--muted);
@@ -1448,19 +1410,21 @@
   transition: opacity 0.14s, color 0.14s, background 0.14s, border-color 0.14s;
   z-index: 4;
 }
-.snode:hover .snode__del,
 .snode--selected .snode__del {
   opacity: 1;
 }
-.snode__del:hover {
-  color: #fff;
-  background: var(--sim-bad);
-  border-color: var(--sim-bad);
+@media (hover: hover) {
+  .snode:hover .snode__del {
+    opacity: 1;
+  }
+  .snode__del:hover {
+    color: #fff;
+    background: var(--bad);
+    border-color: var(--bad);
+  }
 }
 .snode__del:focus-visible {
   opacity: 1;
-  transform: scale(1);
-  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -1470,12 +1434,8 @@
   justify-content: space-between;
   gap: 10px;
 }
-.sim-panel__titlerow .sim-panel__title {
-  margin-bottom: 8px;
-}
 .sim-remove {
   flex: none;
-  font-family: inherit;
   font-size: 11.5px;
   font-weight: 600;
   padding: 4px 9px;
@@ -1484,12 +1444,14 @@
   background: transparent;
   border: 1px solid var(--border);
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  transition: color 0.15s, border-color 0.15s, background 0.15s, transform 0.15s ease-out;
 }
-.sim-remove:hover {
-  color: var(--sim-bad);
-  border-color: color-mix(in srgb, var(--sim-bad) 45%, transparent);
-  background: color-mix(in srgb, var(--sim-bad) 10%, transparent);
+@media (hover: hover) {
+  .sim-remove:hover {
+    color: var(--bad);
+    border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+    background: color-mix(in srgb, var(--bad) 10%, transparent);
+  }
 }
 
 @media (hover: none) {
