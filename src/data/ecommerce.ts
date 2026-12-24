@@ -8,6 +8,9 @@ import type { Domain } from '../types'
 export const ecommerce: Domain = {
   id: 'ecommerce',
   name: 'E-commerce Checkout',
+  shortName: 'E-commerce',
+  columnName: 'E-comm',
+  accent: '#3fb950',
   tagline: 'Never sell more stock than you have; never charge a card twice on a retry.',
   referenceNote:
     'Based on Amazon-scale online stores. Browsing is mostly reads and easy to cache; checkout is the busy path where getting it right really matters.',
@@ -42,49 +45,42 @@ export const ecommerce: Domain = {
       label: 'Client',
       category: 'client',
       role: 'The web and mobile store. This is where the shopper browses the catalog, fills a cart, and checks out.',
-      position: { x: 0, y: 340 },
     },
     {
       id: 'dns',
       label: 'DNS',
       category: 'edge',
       role: 'Turns the store\'s domain name into an address to connect to, and can point users to a nearby region for lower latency. It is just a lookup, not a stop the traffic passes through — after looking it up, the client connects straight to the load balancer or CDN.',
-      position: { x: 220, y: 180 },
     },
     {
       id: 'cdn',
       label: 'CDN',
       category: 'edge',
       role: 'Keeps copies of product images and other unchanging files on servers close to users. Most of browsing can be cached this way, so it takes the bulk of read traffic off the main system.',
-      position: { x: 220, y: 500 },
     },
     {
       id: 'lb',
       label: 'Load Balancer',
       category: 'edge',
       role: 'Spreads incoming API traffic across the gateway/app servers and keeps checking that each one is healthy.',
-      position: { x: 440, y: 340 },
     },
     {
       id: 'gateway',
       label: 'API Gateway',
       category: 'edge',
       role: 'The single front door for API requests: handles encryption (TLS), makes sure the request is logged in (leaving the actual token check to the auth service), limits how often a client can call, and routes the request to the catalog, cart, and order services.',
-      position: { x: 660, y: 200 },
     },
     {
       id: 'auth',
       label: 'Auth Service',
       category: 'compute',
       role: 'Checks login tokens and sessions so each cart and order is tied to a real user and checkout is only done by someone signed in.',
-      position: { x: 660, y: 480 },
     },
     {
       id: 'catalog',
       label: 'Catalog Search',
       category: 'datastore',
       role: 'Handles browsing, searching, and filtering products. It is a copy of the product data built for fast reads, kept up to date from the main catalog by a background process.',
-      position: { x: 900, y: 80 },
       decision: {
         question: 'What handles product search and browsing?',
         options: [
@@ -123,7 +119,6 @@ export const ecommerce: Domain = {
       label: 'Cart Store (Redis)',
       category: 'cache',
       role: 'Holds each user\'s in-progress shopping cart. This data changes often, does not last long, and gets read at checkout.',
-      position: { x: 900, y: 320 },
       decision: {
         question: 'Where should the shopping cart be stored?',
         options: [
@@ -175,7 +170,6 @@ export const ecommerce: Domain = {
       label: 'Order Service',
       category: 'compute',
       role: 'The brain of checkout: it reads the cart, sets aside the stock, writes the order, then hands payment and shipping off to the queue and workers. This is where the tough correctness decisions are made.',
-      position: { x: 900, y: 540 },
       decision: {
         question: 'How should we process the order after checkout?',
         options: [
@@ -214,7 +208,6 @@ export const ecommerce: Domain = {
       label: 'Inventory DB',
       category: 'datastore',
       role: 'The official stock counts — they must never drop below zero. This is the hot spot everyone competes for during a flash sale.',
-      position: { x: 1160, y: 100 },
       decision: {
         question: 'How do we stop two shoppers from buying the last item?',
         options: [
@@ -266,7 +259,6 @@ export const ecommerce: Domain = {
       label: 'Payment Service',
       category: 'external',
       role: 'Charges the card through an outside payment processor (Stripe-style) — and it must be safe to retry without charging twice.',
-      position: { x: 1160, y: 340 },
       decision: {
         question: 'How do we make a payment safe to retry?',
         options: [
@@ -304,35 +296,30 @@ export const ecommerce: Domain = {
       label: 'Orders DB',
       category: 'datastore',
       role: 'The official relational database for orders and their status (placed to paid to shipped). It must be exactly consistent, because money and shipping depend on it.',
-      position: { x: 1160, y: 560 },
     },
     {
       id: 'queue',
       label: 'Order Queue + Workers',
       category: 'queue',
       role: 'A durable queue (it does not lose messages) plus the pool of workers that read from it. The queue holds the "order placed" event; the workers run the after-checkout saga — charge payment, then arrange shipping, then send email — as steps done in order, with retries and undo actions when something fails. (The queue just holds messages; the workers are what call the other services.)',
-      position: { x: 1400, y: 440 },
     },
     {
       id: 'fulfillment',
       label: 'Fulfillment Service',
       category: 'compute',
       role: 'Once payment clears, it assigns the order to a warehouse and kicks off pick, pack, and ship. (The stock was already set aside at checkout; this step assigns and ships it, it does not reserve it a second time.)',
-      position: { x: 1400, y: 600 },
     },
     {
       id: 'objectStore',
       label: 'Object Storage (S3)',
       category: 'datastore',
       role: 'Durable storage for large files: product images (which the CDN pulls from) and generated documents like invoices and receipts written after payment.',
-      position: { x: 1400, y: 260 },
     },
     {
       id: 'monitoring',
       label: 'Observability',
       category: 'compute',
       role: 'Metrics, logs, and traces — how you catch a spike in failed payments or a saga stuck on "pending" before customers start complaining.',
-      position: { x: 1400, y: 100 },
     },
   ],
   edges: [

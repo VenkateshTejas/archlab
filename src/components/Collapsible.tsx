@@ -15,8 +15,8 @@ export function Collapsible({
   defaultOpen?: boolean
   /** Optional little pill on the right (e.g. how many items are inside). */
   count?: number | string
-  /** Colors the title + left rail (reuses category accents). */
-  tone?: 'break' | 'trade' | 'why'
+  /** 'why' marks the takeaway: its title turns green. */
+  tone?: 'why'
 }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
@@ -25,7 +25,7 @@ export function Collapsible({
         <span className="cx__title">{title}</span>
         {count != null && <span className="cx__count">{count}</span>}
         <span className="cx__chev" aria-hidden="true">
-          ⌄
+          ›
         </span>
       </button>
       {open && <div className="cx__body">{children}</div>}

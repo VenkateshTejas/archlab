@@ -9,6 +9,8 @@ import type { Domain } from '../types'
 export const socialMedia: Domain = {
   id: 'social',
   name: 'Social Media Feed',
+  shortName: 'Social',
+  accent: '#22c3d6',
   tagline: 'Show millions of people their own feed — and make it load fast.',
   referenceNote:
     'Based on Instagram / Twitter timelines. People read the feed about 100 times for every 1 post they make, so the whole design is built to make reading fast.',
@@ -43,21 +45,18 @@ export const socialMedia: Domain = {
       label: 'Client',
       category: 'client',
       role: 'The web and mobile apps people use. Opens the app expecting an instant, personal feed, and uploads new photos and videos.',
-      position: { x: 0, y: 320 },
     },
     {
       id: 'dns',
       label: 'DNS',
       category: 'edge',
       role: 'Turns the domain name into a server address, and can point you at the closest region for the lowest delay. It is just a lookup — traffic does not flow through it; the client then connects straight to the load balancer or CDN.',
-      position: { x: 220, y: 160 },
     },
     {
       id: 'cdn',
       label: 'CDN',
       category: 'edge',
       role: 'A network of servers spread around the world (a CDN) that delivers photos and videos from a location near each user — this is most of the data sent. If a nearby server does not have the file yet, it fetches it from object storage (the original copy).',
-      position: { x: 220, y: 480 },
       decision: {
         question: 'How do we deliver the photos and videos themselves?',
         options: [
@@ -96,28 +95,24 @@ export const socialMedia: Domain = {
       label: 'Load Balancer',
       category: 'edge',
       role: 'Spreads incoming requests evenly across the servers and checks that each one is healthy — the front door to the backend servers.',
-      position: { x: 440, y: 320 },
     },
     {
       id: 'gateway',
       label: 'API Gateway',
       category: 'edge',
       role: 'The entry point for API calls. It handles encryption, checks who the user is, limits how often anyone can call, and sends each request to the right service (feed, upload, or search).',
-      position: { x: 660, y: 180 },
     },
     {
       id: 'auth',
       label: 'Auth Service',
       category: 'compute',
       role: 'Confirms who is making each request, so the system knows whose feed to build and who to credit for posts, likes, and follows.',
-      position: { x: 660, y: 460 },
     },
     {
       id: 'appSvc',
       label: 'Feed Service',
       category: 'compute',
       role: 'Builds and returns a user\'s feed when they open the app. It reads feeds that were prepared ahead of time from the cache, and falls back to the database if they are not there. This is where the choice of how to build the feed lives.',
-      position: { x: 900, y: 200 },
       decision: {
         question: 'How do we build a user\'s feed? (The key decision.)',
         options: [
@@ -169,21 +164,18 @@ export const socialMedia: Domain = {
       label: 'Post / Upload Service',
       category: 'compute',
       role: 'Handles new posts: saves the photo or video in object storage, saves the post details, and queues up the job to copy the post into followers\' feeds. This is the posting path, kept separate from the reading path.',
-      position: { x: 900, y: 440 },
     },
     {
       id: 'search',
       label: 'Search Service',
       category: 'compute',
       role: 'Searches for users and hashtags using a search index (a lookup table from words to the posts that contain them). It is kept separate from the main database so that heavy searches do not slow down posting or feeds.',
-      position: { x: 900, y: 620 },
     },
     {
       id: 'cache',
       label: 'Feed Cache (Redis)',
       category: 'cache',
       role: 'A cache: fast, temporary storage that keeps ready-made feeds and popular items in memory for very fast reads (under a millisecond on the server; a few milliseconds once you add network time). This is the layer that makes copying posts ahead of time worth it.',
-      position: { x: 1140, y: 80 },
       decision: {
         question: 'What powers the fast read path?',
         options: [
@@ -235,7 +227,6 @@ export const socialMedia: Domain = {
       label: 'Posts DB (Cassandra)',
       category: 'datastore',
       role: 'The permanent store for posts, follows, and who-follows-whom (the social graph) — the trusted source of truth behind the cache.',
-      position: { x: 1140, y: 300 },
       decision: {
         question: 'What stores the posts and the who-follows-whom data?',
         options: [
@@ -287,21 +278,18 @@ export const socialMedia: Domain = {
       label: 'Fan-out Workers',
       category: 'queue',
       role: 'Background workers that copy each new post into followers\' ready-made feeds — this is the extra work (all those copies) that fan-out-on-write takes on.',
-      position: { x: 1140, y: 520 },
     },
     {
       id: 'objectStore',
       label: 'Object Storage (S3)',
       category: 'datastore',
       role: 'The permanent home for the actual photos and videos. It holds the original copies that the CDN pulls from; the app only ever saves files here and hands back links to them.',
-      position: { x: 1360, y: 460 },
     },
     {
       id: 'monitoring',
       label: 'Observability',
       category: 'compute',
       role: 'Collects measurements, logs, and request traces across all the services — how you spot a backlog of feed-copy work or a drop in how often the cache is hitting, before the feed starts feeling slow.',
-      position: { x: 1360, y: 120 },
     },
   ],
   edges: [

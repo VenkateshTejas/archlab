@@ -1,30 +1,27 @@
 import dagre from '@dagrejs/dagre'
+import { isPhone } from '../viewport'
 import type { SimGraph } from './types'
 
 /** Every board node is drawn at the same size, so layout can be exact. */
-export const SIM_NODE_W = 184
-export const SIM_NODE_H = 96
+const SIM_NODE_W = 184 // .snode width
+const SIM_NODE_H = 96
 
 /**
- * Is the board being shown on a phone? A left-to-right request flow is the
- * right picture on a desktop, but a dozen 184px nodes across a 375px screen
- * zooms down to something nobody can read. Stacking top-to-bottom trades a
- * little narrative clarity for roughly 2.5x the legible size — the same trade
- * the architecture canvas already makes for its mobile-friendly domain.
+ * Which way the board flows. Left-to-right is the right picture on a desktop,
+ * but a dozen 184px nodes across a 375px screen zooms down to something nobody
+ * can read. Stacking top-to-bottom trades a little narrative clarity for
+ * roughly 2.5x the legible size — the same trade the architecture canvas
+ * already makes for its mobile-friendly domain.
  */
-export function preferredDir(): 'LR' | 'TB' {
-  if (typeof window === 'undefined') return 'LR'
-  return window.matchMedia('(max-width: 760px)').matches ? 'TB' : 'LR'
+function preferredDir(): 'LR' | 'TB' {
+  return isPhone() ? 'TB' : 'LR'
 }
 
 /** Tidy the board along the direction a request actually flows. */
-export function layoutSim(
-  graph: SimGraph,
-  dir: 'LR' | 'TB' = preferredDir(),
-): Record<string, { x: number; y: number }> {
+export function layoutSim(graph: SimGraph): Record<string, { x: number; y: number }> {
   const g = new dagre.graphlib.Graph()
   g.setGraph(
-    dir === 'TB'
+    preferredDir() === 'TB'
       ? { rankdir: 'TB', nodesep: 26, ranksep: 54, marginx: 16, marginy: 16 }
       : { rankdir: 'LR', nodesep: 30, ranksep: 70, marginx: 24, marginy: 24 },
   )

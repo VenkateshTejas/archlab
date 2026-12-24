@@ -1,17 +1,17 @@
 import { useState } from 'react'
+import { CATEGORY_META } from '../categories'
 import { componentDocs } from '../data/components'
-import { CATEGORY_META } from './CategoryInfo'
+import { VendorPills } from './VendorPills'
 
 // "Components 101" — a reference library. Left rail lists every building block;
 // the right pane is that component's page (~100-word explainer + common types).
-export function ComponentsView({ initialId }: { initialId?: string | null }) {
-  const [id, setId] = useState(
-    initialId && componentDocs.some((c) => c.id === initialId) ? initialId : componentDocs[0].id,
+export function ComponentsView({ initialId }: { initialId?: string }) {
+  const [doc, setDoc] = useState(
+    () => componentDocs.find((c) => c.id === initialId) ?? componentDocs[0],
   )
   // On phones the list is a horizontal strip; show an animated "swipe" cue
   // until the user actually scrolls it.
   const [scrolled, setScrolled] = useState(false)
-  const doc = componentDocs.find((c) => c.id === id) ?? componentDocs[0]
 
   return (
     <div className={`components ${scrolled ? 'components--scrolled' : ''}`}>
@@ -28,8 +28,8 @@ export function ComponentsView({ initialId }: { initialId?: string | null }) {
         {componentDocs.map((c) => (
           <button
             key={c.id}
-            className={`comp-item ${c.id === id ? 'comp-item--active' : ''}`}
-            onClick={() => setId(c.id)}
+            className={`comp-item ${c === doc ? 'comp-item--active' : ''}`}
+            onClick={() => setDoc(c)}
           >
             <span className={`legend__dot legend__dot--${c.category}`} />
             {c.name}
@@ -54,16 +54,12 @@ export function ComponentsView({ initialId }: { initialId?: string | null }) {
         <div className="comp-detail__typesh">Common types</div>
         <div className="comp-detail__types">
           {doc.types.map((t) => (
-            <div key={t.name} className="comp-type">
+            <div key={t.name} className={`comp-type comp-type--${doc.category}`}>
               <div className="comp-type__name">{t.name}</div>
               <div className="comp-type__note">{t.note}</div>
-              {t.vendors && t.vendors.length > 0 && (
+              {t.vendors && (
                 <div className="comp-type__vendors">
-                  {t.vendors.map((v) => (
-                    <span key={v} className="vendor-pill">
-                      {v}
-                    </span>
-                  ))}
+                  <VendorPills vendors={t.vendors} />
                 </div>
               )}
             </div>

@@ -1,3 +1,5 @@
+import { canvasTitle } from './archNode'
+import { CATEGORY_META } from './categories'
 import type { ArchNode } from './types'
 
 /**
@@ -40,37 +42,23 @@ function textWidth(text: string, font: string): number {
   return ctx.measureText(text).width
 }
 
-const CATEGORY_LABEL: Record<string, string> = {
-  client: 'Client',
-  edge: 'Edge',
-  compute: 'Service',
-  cache: 'Cache',
-  datastore: 'Datastore',
-  queue: 'Async',
-  external: 'External',
-}
-
 export interface NodeSize {
   width: number
   height: number
 }
 
 /** Measure one node at its widest — the longest option it could ever display. */
-export function measureNode(node: ArchNode): NodeSize {
-  const hasDecision = Boolean(node.decision)
+function measureNode(node: ArchNode): NodeSize {
+  const hasDecision = node.decision !== undefined
 
-  // ComponentNode strips a trailing "(default tech)" from the title when the
-  // node is swappable, so measure the string that actually renders.
-  const title = hasDecision ? node.label.replace(/\s*\(.*\)$/, '') : node.label
-
-  const categoryText = CATEGORY_LABEL[node.category] ?? node.category
+  const categoryText = CATEGORY_META[node.category].label
   let categoryRow =
     textWidth(categoryText.toUpperCase(), CATEGORY_FONT) + categoryText.length * CATEGORY_TRACKING
   // The "⇆ swap" badge is absolutely positioned top-right, on the category's row.
   if (hasDecision) categoryRow += SWAP_BADGE_W
 
   const widest = Math.max(
-    textWidth(title, TITLE_FONT),
+    textWidth(canvasTitle(node), TITLE_FONT),
     categoryRow,
     ...(node.decision?.options ?? []).map((o) => textWidth(o.label, CHIP_FONT) + CHIP_CHROME_W),
   )
@@ -83,7 +71,5 @@ export function measureNode(node: ArchNode): NodeSize {
 
 /** Measure every node in a domain, keyed by node id. */
 export function measureNodes(nodes: ArchNode[]): Record<string, NodeSize> {
-  const sizes: Record<string, NodeSize> = {}
-  for (const n of nodes) sizes[n.id] = measureNode(n)
-  return sizes
+  return Object.fromEntries(nodes.map((n) => [n.id, measureNode(n)]))
 }

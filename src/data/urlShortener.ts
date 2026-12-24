@@ -8,6 +8,8 @@ import type { Domain } from '../types'
 export const urlShortener: Domain = {
   id: 'url',
   name: 'URL Shortener',
+  shortName: 'URL',
+  accent: '#ff7eb6',
   layout: 'TB',
   badge: 'Mobile friendly',
   tagline: 'Turn a long link into a short one — and send a flood of clicks back to the right page, fast.',
@@ -43,21 +45,18 @@ export const urlShortener: Domain = {
       label: 'Client',
       category: 'client',
       role: 'A browser, app, or anyone following a link. Two jobs: occasionally create a short link, and — far more often — click one and expect an instant redirect to the original page.',
-      position: { x: 300, y: 0 },
     },
     {
       id: 'lb',
       label: 'Load Balancer',
       category: 'edge',
       role: 'The single front door. Spreads incoming requests across the shortener servers and stops sending traffic to any that have died. (In a real deployment DNS and a CDN sit in front of this — omitted here to keep the diagram simple.)',
-      position: { x: 300, y: 140 },
     },
     {
       id: 'service',
       label: 'Shortener Service',
       category: 'compute',
       role: 'The brain. On a create, it makes a new short code and saves the code→URL mapping. On a click, it looks the code up (cache first, database on a miss) and returns a redirect. The key decision — how to generate a short code that never collides — lives here.',
-      position: { x: 300, y: 280 },
       decision: {
         question: 'How do we generate a short code that is never handed out twice?',
         options: [
@@ -110,7 +109,6 @@ export const urlShortener: Domain = {
       label: 'Cache (Redis)',
       category: 'cache',
       role: 'An in-memory copy of the hottest code→URL lookups. A viral link is served straight from here in well under a millisecond, so the database barely sees the click storm.',
-      position: { x: 180, y: 430 },
       decision: {
         question: 'How do we keep redirects fast when a link goes viral?',
         options: [
@@ -150,7 +148,6 @@ export const urlShortener: Domain = {
       label: 'Database',
       category: 'datastore',
       role: 'The source of truth: the permanent code→URL mapping. Written once when a link is created, then read on every miss. A unique constraint on the code is the last line of defense against two links sharing one code.',
-      position: { x: 420, y: 430 },
       decision: {
         question: 'What stores the short code → long URL mapping?',
         options: [

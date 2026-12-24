@@ -1,8 +1,10 @@
+import { fmtRps } from './format'
 import { kitByKind, resolved } from './kit'
 import type {
   Capability,
   Challenge,
   Finding,
+  FlowRole,
   GraphQuery,
   NodeMetrics,
   Phase,
@@ -101,16 +103,23 @@ function topoOrder(graph: SimGraph, adj: Adj): string[] {
   return order
 }
 
-/** Everything reachable from the client — the part of the board that is live. */
-function reachableFromClient(graph: SimGraph, adj: Adj): Set<string> {
+/**
+ * Everything reachable from the client. A node `stopAt` accepts is still
+ * included, but nothing beyond it is.
+ */
+function walkFromClient(
+  graph: SimGraph,
+  adj: Adj,
+  stopAt: (n: SimNode) => boolean = () => false,
+): Set<string> {
   const client = graph.nodes.find((n) => n.kind === 'client')
   const seen = new Set<string>()
-  if (!client) return seen
-  const stack = [client.id]
+  const stack = client ? [client.id] : []
   while (stack.length) {
     const id = stack.pop()!
     if (seen.has(id)) continue
     seen.add(id)
+    if (stopAt(adj.byId[id])) continue
     for (const next of adj.out[id]) stack.push(next)
   }
   return seen
@@ -129,20 +138,7 @@ function reachableFromClient(graph: SimGraph, adj: Adj): Set<string> {
  * queue".
  */
 function behindQueue(graph: SimGraph, adj: Adj, live: Set<string>): Set<string> {
-  const client = graph.nodes.find((n) => n.kind === 'client')
-  const sync = new Set<string>()
-  if (client) {
-    const stack = [client.id]
-    while (stack.length) {
-      const id = stack.pop()!
-      if (sync.has(id)) continue
-      sync.add(id)
-      const node = adj.byId[id]
-      // Do not walk past a queue: anything it feeds is asynchronous.
-      if (node && kitByKind[node.kind].flow === 'queue') continue
-      for (const next of adj.out[id]) stack.push(next)
-    }
-  }
+  const sync = walkFromClient(graph, adj, (n) => kitByKind[n.kind].flow === 'queue')
   return new Set([...live].filter((id) => !sync.has(id)))
 }
 
@@ -167,6 +163,99 @@ function queueFactor(utilization: number, servers: number): number {
   return 1 + Math.pow(u, c) / (1 - u)
 }
 
+/**
+ * Share what a component served between the things it feeds, by what each kind
+ * is actually for: caches take repeat reads, replicas take the rest, stores
+ * take the writes, queues take the asynchronous branch.
+ */
+function routeOnward(
+  node: SimNode,
+  served: Flow,
+  traffic: Challenge['traffic'],
+  adj: Adj,
+  send: (from: string, to: string, f: Flow) => void,
+): void {
+  const { id } = node
+  const children = adj.out[id].map((cid) => adj.byId[cid])
+  const feeding = (role: FlowRole) => children.filter((c) => kitByKind[c.kind].flow === role)
+
+  const replicas = feeding('replica')
+  const sinks = feeding('sink')
+  const forwards = feeding('forward')
+  const stores = feeding('store')
+
+  // A cache only passes on what it could not answer. Without this a CDN
+  // would forward the whole read stream to the bucket behind it.
+  const self = resolved(node.kind, node.variant)
+  let read = self.item.flow === 'cache' ? served.read * (1 - self.hitRate) : served.read
+  const write = served.write
+
+  // 1. Caches take their eligible slice off the top and answer most of it.
+  for (const c of feeding('cache')) {
+    // A CDN is only eligible for the static bytes; a memory cache for the
+    // share of reads that actually repeat.
+    const share = c.kind === 'cdn' ? traffic.staticShare : traffic.cacheability
+    const eligible = read * share
+    if (eligible <= 0) continue
+    send(id, c.id, { read: eligible, write: 0 })
+    read -= eligible
+    // A cache wired to its own backing store sends misses there; otherwise
+    // the miss rejoins this node's own store path (classic cache-aside).
+    if (adj.out[c.id].length === 0) read += eligible * (1 - resolved(c.kind, c.variant).hitRate)
+  }
+
+  // 2. Read replicas serve the remaining reads if there are any.
+  if (replicas.length) {
+    const each = read / replicas.length
+    for (const r of replicas) send(id, r.id, { read: each, write: 0 })
+    read = 0
+  }
+
+  // 3. Stores. Split by what each kind is actually for.
+  if (stores.length) {
+    const blobs = stores.filter((s) => s.kind === 'blob')
+    const primary = stores.filter(
+      (s) => s.kind !== 'payment' && s.kind !== 'blob' && s.kind !== 'search',
+    )
+    for (const p of stores.filter((s) => s.kind === 'payment')) send(id, p.id, { read: 0, write })
+    // Behind a CDN the bucket IS the backing store, so it takes the whole
+    // miss stream. Hanging off a service alongside a database, it only gets
+    // the large-object share.
+    const blobTakesAll = stores.length === blobs.length
+    for (const b of blobs)
+      send(
+        id,
+        b.id,
+        blobTakesAll
+          ? { read: read / blobs.length, write: write / blobs.length }
+          : { read: read * traffic.staticShare, write: write * traffic.staticShare },
+      )
+    for (const s of stores.filter((x) => x.kind === 'search'))
+      send(id, s.id, { read: read * 0.1, write: write * 0.3 })
+    if (primary.length) {
+      const r = (read * (blobs.length ? 1 - traffic.staticShare : 1)) / primary.length
+      const w = write / primary.length
+      for (const s of primary) send(id, s.id, { read: r, write: w })
+    }
+  }
+
+  // 4. Queues take the writes — this is the asynchronous branch.
+  for (const q of feeding('queue')) send(id, q.id, { read: 0, write })
+
+  // 5. Forward hops carry the request onward.
+  if (forwards.length) {
+    const each = { read: read / forwards.length, write: write / forwards.length }
+    for (const f of forwards) send(id, f.id, each)
+  } else if (self.item.flow === 'queue') {
+    // A queue with no forward children still drains into whatever it feeds.
+    for (const c of children)
+      if (!sinks.includes(c) && !stores.includes(c)) send(id, c.id, served)
+  }
+
+  // 6. Telemetry trickle, so observability shows activity without cost.
+  for (const s of sinks) send(id, s.id, { read: total(served) * 0.02, write: 0 })
+}
+
 function runPhase(
   graph: SimGraph,
   challenge: Challenge,
@@ -185,10 +274,9 @@ function runPhase(
   const inflow: Record<string, Flow> = {}
   const metrics: Record<string, NodeMetrics> = {}
   const edgeRps: Record<string, number> = {}
-  /** Probability a request survives this node — multiplied along the path. */
-  const passRate: Record<string, number> = {}
   /** Accumulated latency of the worst path reaching this node. */
   const pathMs: Record<string, number> = {}
+  /** Probability a request survives that same path, multiplied hop by hop. */
   const pathPass: Record<string, number> = {}
 
   for (const n of graph.nodes) inflow[n.id] = zero()
@@ -209,7 +297,6 @@ function runPhase(
     if (!node) continue
     const spec = resolved(node.kind, node.variant)
     const item = spec.item
-    const isLive = live.has(id)
     const down = phase.kill === node.kind && !isRedundant(node)
 
     const arriving = inflow[id]
@@ -270,11 +357,7 @@ function runPhase(
       backlogRps,
       latencyMs,
       down,
-      orphan: isLive && arrivingTotal === 0 && node.kind !== 'client',
     }
-    // A backlog does not fail the user's request, so it must not reduce the
-    // success rate the report quotes.
-    passRate[id] = async ? 1 : ratio
 
     // Worst-case path latency reaching this node (the p99 path is the slow one).
     if (node.kind === 'client') {
@@ -294,95 +377,7 @@ function runPhase(
       pathPass[id] = worstPass
     }
 
-    if (down || servedTotal <= 0) continue
-
-    // ── route what survived to the children ──────────────────────────────
-    const children = adj.out[id].map((cid) => adj.byId[cid]).filter(Boolean)
-    if (!children.length) continue
-
-    const group = (test: (n: SimNode) => boolean) =>
-      children.filter((c) => test(c))
-    const flowOf = (n: SimNode) => kitByKind[n.kind].flow
-
-    const caches = group((c) => flowOf(c) === 'cache')
-    const replicas = group((c) => flowOf(c) === 'replica')
-    const queues = group((c) => flowOf(c) === 'queue')
-    const sinks = group((c) => flowOf(c) === 'sink')
-    const forwards = group((c) => flowOf(c) === 'forward')
-    const stores = group((c) => flowOf(c) === 'store')
-
-    // A cache only passes on what it could not answer. Without this a CDN
-    // would forward the whole read stream to the bucket behind it.
-    let read = item.flow === 'cache' ? served.read * (1 - spec.hitRate) : served.read
-    const write = served.write
-
-    // 1. Caches take their eligible slice off the top and answer most of it.
-    for (const c of caches) {
-      const cs = resolved(c.kind, c.variant)
-      // A CDN is only eligible for the static bytes; a memory cache for the
-      // share of reads that actually repeat.
-      const share = c.kind === 'cdn' ? t.staticShare : t.cacheability
-      const eligible = read * share
-      if (eligible <= 0) continue
-      send(id, c.id, { read: eligible, write: 0 })
-      read -= eligible
-      const miss = eligible * (1 - cs.hitRate)
-      // A cache wired to its own backing store sends misses there; otherwise
-      // the miss rejoins this node's own store path (classic cache-aside).
-      if (adj.out[c.id].length === 0) read += miss
-    }
-
-    // 2. Read replicas serve the remaining reads if there are any.
-    if (replicas.length) {
-      const each = read / replicas.length
-      for (const r of replicas) send(id, r.id, { read: each, write: 0 })
-      read = 0
-    }
-
-    // 3. Stores. Split by what each kind is actually for.
-    if (stores.length) {
-      const payments = stores.filter((s) => s.kind === 'payment')
-      const blobs = stores.filter((s) => s.kind === 'blob')
-      const searches = stores.filter((s) => s.kind === 'search')
-      const primary = stores.filter(
-        (s) => s.kind !== 'payment' && s.kind !== 'blob' && s.kind !== 'search',
-      )
-      for (const p of payments) send(id, p.id, { read: 0, write })
-      // Behind a CDN the bucket IS the backing store, so it takes the whole
-      // miss stream. Hanging off a service alongside a database, it only gets
-      // the large-object share.
-      const blobTakesAll = stores.length === blobs.length
-      for (const b of blobs)
-        send(
-          id,
-          b.id,
-          blobTakesAll
-            ? { read: read / blobs.length, write: write / blobs.length }
-            : { read: read * t.staticShare, write: write * t.staticShare },
-        )
-      for (const s of searches) send(id, s.id, { read: read * 0.1, write: write * 0.3 })
-      if (primary.length) {
-        const r = (read * (blobs.length ? 1 - t.staticShare : 1)) / primary.length
-        const w = write / primary.length
-        for (const s of primary) send(id, s.id, { read: r, write: w })
-      }
-    }
-
-    // 4. Queues take the writes — this is the asynchronous branch.
-    for (const q of queues) send(id, q.id, { read: 0, write })
-
-    // 5. Forward hops carry the request onward.
-    if (forwards.length) {
-      const each = { read: read / forwards.length, write: write / forwards.length }
-      for (const f of forwards) send(id, f.id, each)
-    } else if (isQueue) {
-      // A queue with no forward children still drains into whatever it feeds.
-      const drains = children.filter((c) => !sinks.includes(c))
-      for (const d of drains) if (!stores.includes(d)) send(id, d.id, served)
-    }
-
-    // 6. Telemetry trickle, so observability shows activity without cost.
-    for (const s of sinks) send(id, s.id, { read: total(served) * 0.02, write: 0 })
+    if (!down && servedTotal > 0) routeOnward(node, served, t, adj, send)
   }
 
   // Overall success = the worst survival probability across the live terminals.
@@ -436,8 +431,7 @@ function runPhase(
 
 // ── the graph query the authored checks are written against ──────────────
 
-function buildQuery(graph: SimGraph, adj: Adj, live: Set<string>): GraphQuery {
-  const liveNodes = graph.nodes.filter((n) => live.has(n.id))
+function buildQuery(liveNodes: SimNode[], adj: Adj): GraphQuery {
   const liveKinds = new Set<SimKind>(liveNodes.map((n) => n.kind))
   const caps = new Set<Capability>()
   for (const n of liveNodes) for (const c of resolved(n.kind, n.variant).provides) caps.add(c)
@@ -475,72 +469,66 @@ function buildQuery(graph: SimGraph, adj: Adj, live: Set<string>): GraphQuery {
   }
 }
 
-// ── findings and verdict ─────────────────────────────────────────────────
+// ── findings ─────────────────────────────────────────────────────────────
 
-function fmtRps(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M/s`
-  if (n >= 10_000) return `${Math.round(n / 1000)}k/s`
-  if (n >= 1_000) return `${(n / 1000).toFixed(1)}k/s`
-  return `${Math.round(n)}/s`
+/** One finished run: everything the finding passes below are written against. */
+interface Run {
+  graph: SimGraph
+  challenge: Challenge
+  /** Ids of the components traffic can reach. */
+  live: Set<string>
+  /** Those same components, in board order. */
+  liveNodes: SimNode[]
+  asyncNodes: Set<string>
+  phases: PhaseResult[]
+  query: GraphQuery
 }
 
-export function simulate(graph: SimGraph, challenge: Challenge): SimReport {
-  const adj = adjacency(graph)
-  const order = topoOrder(graph, adj)
-  const live = reachableFromClient(graph, adj)
-  const findings: Finding[] = []
-
-  const client = graph.nodes.find((n) => n.kind === 'client')
-  const connected = graph.nodes.filter((n) => live.has(n.id)).length
-
-  // ── structural problems come first: without them nothing else is meaningful
-  if (!client) {
-    findings.push({
-      kind: 'breaks',
-      severity: 'critical',
-      title: 'There is no client, so no traffic enters the system',
-      body:
-        'Every design needs exactly one Client — it is the traffic source the simulation runs from. Add one and wire it into your first component.',
-    })
-  } else if (connected <= 1) {
-    findings.push({
-      kind: 'breaks',
-      severity: 'critical',
-      title: 'Nothing is wired to the client',
-      body:
-        'Components only count when traffic can reach them. Drag from the dot on the right of the Client to the component that should receive requests first.',
-    })
+/** Without these fixed, nothing else in the report is meaningful. */
+function structuralFindings({ graph, liveNodes }: Run): Finding[] {
+  if (!graph.nodes.some((n) => n.kind === 'client')) {
+    return [
+      {
+        kind: 'breaks',
+        severity: 'critical',
+        title: 'There is no client, so no traffic enters the system',
+        body:
+          'Every design needs exactly one Client — it is the traffic source the simulation runs from. Add one and wire it into your first component.',
+      },
+    ]
   }
+  if (liveNodes.length <= 1) {
+    return [
+      {
+        kind: 'breaks',
+        severity: 'critical',
+        title: 'Nothing is wired to the client',
+        body:
+          'Components only count when traffic can reach them. Drag from the dot on the right of the Client to the component that should receive requests first.',
+      },
+    ]
+  }
+  return []
+}
 
-  const asyncNodes = behindQueue(graph, adj, live)
-  const phases = challenge.phases.map((p) =>
-    runPhase(graph, challenge, p, adj, order, live, asyncNodes),
+/** The hand-authored requirements, passed or failed. */
+function checkFindings({ challenge, query }: Run): Finding[] {
+  return challenge.checks.map((check) =>
+    check.test(query)
+      ? { kind: 'holds', title: check.must, body: check.pass }
+      : { kind: 'breaks', severity: check.severity, title: check.must, body: check.fail },
   )
-  const q = buildQuery(graph, adj, live)
+}
 
-  // ── authored checks ────────────────────────────────────────────────────
-  for (const check of challenge.checks) {
-    let ok = false
-    try {
-      ok = check.test(q)
-    } catch {
-      ok = false
-    }
-    findings.push(
-      ok
-        ? { kind: 'holds', title: check.must, body: check.pass }
-        : { kind: 'breaks', severity: check.severity, title: check.must, body: check.fail },
-    )
-  }
-
-  // ── variant hazards: the design is the right shape and still wrong ─────
-  const sens = new Set(challenge.sensitivities)
-  for (const node of graph.nodes) {
-    if (!live.has(node.id)) continue
+/** Variant hazards: the design is the right shape and still wrong. */
+function hazardFindings({ challenge, liveNodes }: Run): Finding[] {
+  const sensitivities = new Set(challenge.sensitivities)
+  const findings: Finding[] = []
+  for (const node of liveNodes) {
     const { variant, item } = resolved(node.kind, node.variant)
     const hz = variant.hazard
     if (!hz) continue
-    const fires = hz.when === 'always' || hz.when.some((c) => sens.has(c))
+    const fires = hz.when === 'always' || hz.when.some((c) => sensitivities.has(c))
     if (!fires) continue
     findings.push({
       kind: hz.severity === 'minor' ? 'tradeoff' : 'breaks',
@@ -550,14 +538,17 @@ export function simulate(graph: SimGraph, challenge: Challenge): SimReport {
       body: `${item.name} — ${variant.name}. ${hz.body}`,
     })
   }
+  return findings
+}
 
-  // ── capacity: what actually gave out, and in which act ─────────────────
+/** What actually gave out, reported once, in the first act it happened. */
+function capacityFindings({ liveNodes, phases }: Run): Finding[] {
+  const findings: Finding[] = []
   const reported = new Set<string>()
-  for (const pr of phases) {
-    for (const node of graph.nodes) {
-      const m = pr.nodes[node.id]
-      if (!m || !live.has(node.id) || m.utilization <= 1 || reported.has(node.id)) continue
-      if (m.down) continue
+  for (const { phase, nodes } of phases) {
+    for (const node of liveNodes) {
+      const m = nodes[node.id]
+      if (m.utilization <= 1 || m.down || reported.has(node.id)) continue
       reported.add(node.id)
       const item = kitByKind[node.kind]
       const load =
@@ -572,7 +563,7 @@ export function simulate(graph: SimGraph, challenge: Challenge): SimReport {
         findings.push({
           kind: 'tradeoff',
           nodeId: node.id,
-          title: `${item.name} falls behind during "${pr.phase.name}"`,
+          title: `${item.name} falls behind during "${phase.name}"`,
           body:
             load +
             `It sits behind a queue, so the extra ${fmtRps(m.backlogRps)} waits in the backlog ` +
@@ -584,64 +575,80 @@ export function simulate(graph: SimGraph, challenge: Challenge): SimReport {
       } else {
         findings.push({
           kind: 'breaks',
-          severity: pr.phase.id === 'normal' || pr.phase.id === 'warmup' ? 'critical' : 'major',
+          severity: phase.id === 'normal' || phase.id === 'warmup' ? 'critical' : 'major',
           nodeId: node.id,
-          title: `${item.name} runs out of capacity during "${pr.phase.name}"`,
+          title: `${item.name} runs out of capacity during "${phase.name}"`,
           body: load + `So it sheds ${fmtRps(m.droppedRps)}. ` + fix,
         })
       }
     }
   }
+  return findings
+}
 
-  // ── the chaos act ──────────────────────────────────────────────────────
+/** What the failure act did to the component it was aimed at. */
+function chaosFinding({ liveNodes, asyncNodes, phases }: Run): Finding[] {
   const chaos = phases.find((p) => p.phase.kill)
-  if (chaos?.phase.kill) {
-    const kind = chaos.phase.kill
-    const victims = graph.nodes.filter((n) => n.kind === kind && live.has(n.id))
-    const item = kitByKind[kind]
-    if (!victims.length) {
-      findings.push({
+  if (!chaos?.phase.kill) return []
+  const { kill: kind, name: act } = chaos.phase
+  const item = kitByKind[kind]
+  const victims = liveNodes.filter((n) => n.kind === kind)
+
+  if (!victims.length) {
+    return [
+      {
         kind: 'tradeoff',
         title: `Nothing to fail: you have no ${item.name}`,
         body: `This challenge tests what happens when the ${item.name} goes down. You did not build one, so the failure had nothing to hit — which is not the same as surviving it.`,
-      })
-    } else if (victims.every((v) => asyncNodes.has(v.id))) {
-      // Shielded by a queue: the outage becomes a backlog nobody is waiting on.
-      findings.push({
+      },
+    ]
+  }
+  const nodeId = victims[0].id
+  if (victims.every((v) => asyncNodes.has(v.id))) {
+    // Shielded by a queue: the outage becomes a backlog nobody is waiting on.
+    return [
+      {
         kind: 'holds',
-        nodeId: victims[0].id,
+        nodeId,
         title: `An outage at the ${item.name} does not fail requests`,
         body:
-          `You put it behind a queue, so when it went away during "${chaos.phase.name}" the work ` +
+          `You put it behind a queue, so when it went away during "${act}" the work ` +
           `piled up instead of erroring. Users kept getting answers; the backlog drains when the ` +
           `${item.name} comes back. This is the single best reason to make a slow, unreliable ` +
           `dependency asynchronous.`,
-      })
-    } else if (victims.every((v) => !isRedundant(v))) {
-      findings.push({
+      },
+    ]
+  }
+  if (!victims.some(isRedundant)) {
+    return [
+      {
         kind: 'breaks',
         severity: 'major',
-        nodeId: victims[0].id,
+        nodeId,
         title: `Losing the ${item.name} takes the system down`,
         body:
-          `During "${chaos.phase.name}" the ${item.name} went away and there was nothing behind it. ` +
+          `During "${act}" the ${item.name} went away and there was nothing behind it. ` +
           `Throughput fell to ${fmtRps(chaos.servedRps)} of ${fmtRps(chaos.offeredRps)} offered. ` +
           (item.scalable
             ? `Run more than one instance so losing one is a blip.`
             : `Pick a variant with automatic failover.`),
-      })
-    } else {
-      findings.push({
-        kind: 'holds',
-        nodeId: victims[0].id,
-        title: `Survives losing the ${item.name}`,
-        body: `You had redundancy where the failure landed, so "${chaos.phase.name}" cost throughput rather than causing an outage.`,
-      })
-    }
+      },
+    ]
   }
+  return [
+    {
+      kind: 'holds',
+      nodeId,
+      title: `Survives losing the ${item.name}`,
+      body: `You had redundancy where the failure landed, so "${act}" cost throughput rather than causing an outage.`,
+    },
+  ]
+}
 
-  // ── orphans: on the board, doing nothing ───────────────────────────────
+/** On the board, doing nothing. */
+function idleFindings({ graph, live, phases }: Run): Finding[] {
   const normal = phases.find((p) => p.phase.id === 'normal') ?? phases[phases.length - 1]
+  const findings: Finding[] = []
   for (const node of graph.nodes) {
     const item = kitByKind[node.kind]
     if (node.kind === 'client') continue
@@ -652,7 +659,7 @@ export function simulate(graph: SimGraph, challenge: Challenge): SimReport {
         title: `${item.name} is not connected to anything`,
         body: 'No traffic can reach it, so it costs money and contributes nothing. Wire it up or remove it.',
       })
-    } else if (!item.offPath && (normal?.nodes[node.id]?.inRps ?? 0) === 0) {
+    } else if (!item.offPath && normal.nodes[node.id].inRps === 0) {
       findings.push({
         kind: 'tradeoff',
         nodeId: node.id,
@@ -661,11 +668,15 @@ export function simulate(graph: SimGraph, challenge: Challenge): SimReport {
       })
     }
   }
+  return findings
+}
 
-  // ── the trade-offs you took on by choosing these pieces ────────────────
+/** The trade-offs you took on by choosing these pieces — one per kind. */
+function tradeoffFindings({ liveNodes }: Run): Finding[] {
   const seenKinds = new Set<SimKind>()
-  for (const node of graph.nodes) {
-    if (!live.has(node.id) || seenKinds.has(node.kind)) continue
+  const findings: Finding[] = []
+  for (const node of liveNodes) {
+    if (seenKinds.has(node.kind)) continue
     seenKinds.add(node.kind)
     const { item, variant } = resolved(node.kind, node.variant)
     if (!item.cons.length) continue
@@ -676,72 +687,104 @@ export function simulate(graph: SimGraph, challenge: Challenge): SimReport {
       body: `${variant.tradeoff} ${item.cons.join(' ')}`,
     })
   }
+  return findings
+}
+
+// ── the verdict ──────────────────────────────────────────────────────────
+
+/** Share of offered traffic an act lost, 0–1. */
+const lossRate = (p: PhaseResult) => (p.offeredRps > 0 ? p.droppedRps / p.offeredRps : 0)
+
+/**
+ * Which act hurt most — what the headline names, and where the board comes to
+ * rest after a run. Ties go to the later act: the failure after the spike.
+ */
+export function worstPhaseIndex(phases: PhaseResult[]): number {
+  let worst = 0
+  let worstLoss = -1
+  phases.forEach((p, i) => {
+    if (p.phase.id === 'warmup' || lossRate(p) < worstLoss) return
+    worstLoss = lossRate(p)
+    worst = i
+  })
+  return worst
+}
+
+export function simulate(graph: SimGraph, challenge: Challenge): SimReport {
+  const adj = adjacency(graph)
+  const order = topoOrder(graph, adj)
+  const live = walkFromClient(graph, adj)
+  const liveNodes = graph.nodes.filter((n) => live.has(n.id))
+  const asyncNodes = behindQueue(graph, adj, live)
+  const phases = challenge.phases.map((p) =>
+    runPhase(graph, challenge, p, adj, order, live, asyncNodes),
+  )
+  const query = buildQuery(liveNodes, adj)
+
+  const run: Run = { graph, challenge, live, liveNodes, asyncNodes, phases, query }
+  const findings = [
+    ...structuralFindings(run),
+    ...checkFindings(run),
+    ...hazardFindings(run),
+    ...capacityFindings(run),
+    ...chaosFinding(run),
+    ...idleFindings(run),
+    ...tradeoffFindings(run),
+  ]
 
   // ── numbers ────────────────────────────────────────────────────────────
-  const costPerMonth = graph.nodes
-    .filter((n) => live.has(n.id))
-    .reduce((sum, n) => sum + resolved(n.kind, n.variant).costPerMonth * Math.max(1, n.instances), 0)
-
-  const peakOfferedRps = Math.max(...phases.map((p) => p.offeredRps))
-  const peakServedRps = Math.max(...phases.map((p) => p.servedRps))
-  const scored = phases.filter((p) => p.phase.id !== 'warmup')
-  const worstDropPct = Math.max(
-    ...scored.map((p) => (p.offeredRps > 0 ? (p.droppedRps / p.offeredRps) * 100 : 0)),
+  const costPerMonth = liveNodes.reduce(
+    (sum, n) => sum + resolved(n.kind, n.variant).costPerMonth * Math.max(1, n.instances),
+    0,
   )
-  // Which act it fell over in — the headline is much more useful when it says
-  // "during the spike" than "at worst".
-  const worstPhase = scored.reduce((a, b) => {
-    const la = a.offeredRps > 0 ? a.droppedRps / a.offeredRps : 0
-    const lb = b.offeredRps > 0 ? b.droppedRps / b.offeredRps : 0
-    return lb >= la ? b : a
-  }, scored[0])
+  const worstPhase = phases[worstPhaseIndex(phases)]
+  const worstDropPct = lossRate(worstPhase) * 100
   const spikeP99 = Math.max(
     ...phases.filter((p) => p.phase.id === 'normal' || p.phase.id === 'spike').map((p) => p.p99Ms),
   )
-
-  // ── verdict ────────────────────────────────────────────────────────────
-  const criticals = findings.filter((f) => f.kind === 'breaks' && f.severity === 'critical').length
-  const majors = findings.filter((f) => f.kind === 'breaks' && f.severity === 'major').length
   const overBudget = spikeP99 > challenge.traffic.p99BudgetMs
 
-  let score = 100
-  score -= criticals * 24
-  score -= majors * 11
-  score -= findings.filter((f) => f.kind === 'breaks' && f.severity === 'minor').length * 3
+  // ── verdict ────────────────────────────────────────────────────────────
+  const broken = (severity: Finding['severity']) =>
+    findings.filter((f) => f.kind === 'breaks' && f.severity === severity).length
+  const criticals = broken('critical')
+  const majors = broken('major')
+
+  let score = 100 - criticals * 24 - majors * 11 - broken('minor') * 3
   if (worstDropPct > 25) score -= 18
   else if (worstDropPct > 5) score -= 9
   if (overBudget) score -= 10
-  score = Math.max(0, Math.min(100, Math.round(score)))
+  score = Math.max(0, Math.min(100, score))
 
   let verdict: Verdict = 'ships'
   // Shedding half your traffic in any act is an outage, whatever else passed.
   if (criticals > 0 || worstDropPct >= 50) verdict = 'breaks'
   else if (majors > 0 || worstDropPct > 5 || overBudget) verdict = 'holds-but'
 
-  const headline =
-    verdict === 'breaks'
-      ? criticals === 0
-        ? `It loses ${Math.round(worstDropPct)}% of its traffic during "${worstPhase.phase.name}".`
-        : criticals === 1
-          ? 'One thing in here is genuinely broken.'
-          : `${criticals} things in here are genuinely broken.`
-      : verdict === 'holds-but'
-        ? 'Correct, but it will hurt under load.'
-        : 'This design holds up. Every requirement met, through the spike and the failure.'
-
   return {
     verdict,
-    headline,
+    headline: headlineFor(verdict, criticals, worstPhase),
     phases,
     findings,
     stats: {
       p99Ms: spikeP99,
       p99BudgetMs: challenge.traffic.p99BudgetMs,
-      peakServedRps,
-      peakOfferedRps,
+      peakServedRps: Math.max(...phases.map((p) => p.servedRps)),
+      peakOfferedRps: Math.max(...phases.map((p) => p.offeredRps)),
       dropPct: Math.round(worstDropPct * 10) / 10,
       costPerMonth: Math.round(costPerMonth),
     },
     score,
   }
+}
+
+/** Naming the act it fell over in is far more useful than "at worst". */
+function headlineFor(verdict: Verdict, criticals: number, worst: PhaseResult): string {
+  if (verdict === 'ships')
+    return 'This design holds up. Every requirement met, through the spike and the failure.'
+  if (verdict === 'holds-but') return 'Correct, but it will hurt under load.'
+  if (criticals === 0)
+    return `It loses ${Math.round(lossRate(worst) * 100)}% of its traffic during "${worst.phase.name}".`
+  if (criticals === 1) return 'One thing in here is genuinely broken.'
+  return `${criticals} things in here are genuinely broken.`
 }

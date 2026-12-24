@@ -3,8 +3,8 @@ import { Collapsible } from './Collapsible'
 
 // The default right-panel view: scopes the problem the way a real interview
 // opens — requirements (step 1), estimation (step 2), and the transferable
-// principle (step 5). The wordy lists collapse so the panel reads at a glance;
-// the payoff (the big lesson) stays open. The canvas itself is steps 3–4.
+// principle (step 5). The canvas itself is steps 3–4. Everything wordy starts
+// folded, so the panel reads at a glance.
 export function DomainBrief({ domain }: { domain: Domain }) {
   const reqCount = domain.requirements.functional.length + domain.requirements.nonFunctional.length
 

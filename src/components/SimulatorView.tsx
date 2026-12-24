@@ -1,75 +1,57 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ReactFlow,
   Background,
   Controls,
   MarkerType,
-  addEdge,
   applyNodeChanges,
   useReactFlow,
   useNodesInitialized,
   type Connection,
-  type Edge,
-  type EdgeChange,
-  type Node,
   type NodeChange,
 } from '@xyflow/react'
 
-import { challenges } from '../sim/challenges'
-import { kit, kitByKind, defaultVariant, resolved } from '../sim/kit'
-import { simulate } from '../sim/engine'
-import { layoutSim, nextSlot, SIM_NODE_H } from '../sim/layout'
-import type { SimGraph, SimKind, SimReport as Report } from '../sim/types'
-import { SimNode, type SimNodeData } from './SimNode'
-import { FlowEdge, type FlowEdgeData } from './FlowEdge'
+import { arrange, createNode, emptyBoard, referenceBoard, withoutNode } from '../sim/board'
+import { challengeById } from '../sim/challenges'
+import { kitByKind, resolved } from '../sim/kit'
+import { nextSlot } from '../sim/layout'
+import type { NodeMetrics, SimGraph, SimKind, SimNode as BoardNode } from '../sim/types'
+import { useSimRun } from '../sim/useSimRun'
+import { useRefitOnResize } from '../useRefit'
+import { ChallengePicker } from './ChallengePicker'
+import { ComponentKit } from './ComponentKit'
+import { FlowEdge, type FlowEdgeData, type SimFlowEdge } from './FlowEdge'
+import { RunHud } from './RunHud'
 import { SimInspector } from './SimInspector'
+import { SimNode, type SimFlowNode } from './SimNode'
 import { SimReport } from './SimReport'
-import { CATEGORY_META } from './CategoryInfo'
 
 const nodeTypes = { sim: SimNode }
 const edgeTypes = { flow: FlowEdge }
 
-/** How long each act of the run plays for. */
-const PHASE_MS = 3600
+const MAX_INSTANCES = 64
+
+/** Room to leave around the board when framing it. */
+const FIT_PADDING = 0.12
 
 interface Props {
   /** Jump to a component's page in Components 101. */
   onOpenDoc: (docId: string) => void
 }
 
-let seq = 0
-const nextId = (kind: SimKind) => `${kind}-${++seq}`
-
-/** A board with just the client on it — where every challenge starts. */
-function emptyBoard(): SimGraph {
-  return {
-    nodes: [
-      {
-        id: nextId('client'),
-        kind: 'client',
-        variant: defaultVariant('client'),
-        instances: 1,
-        position: { x: 40, y: 200 },
-      },
-    ],
-    edges: [],
-  }
-}
+/** The one thing on the board you have picked: a component or a wire, never both. */
+type Selection = { type: 'node' | 'edge'; id: string } | null
 
 export function SimulatorView({ onOpenDoc }: Props) {
   const [challengeId, setChallengeId] = useState<string | null>(null)
-  const [graph, setGraph] = useState<SimGraph>(() => emptyBoard())
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
+  const [graph, setGraph] = useState<SimGraph>(emptyBoard)
+  const [selection, setSelection] = useState<Selection>(null)
+  /** Lit up by hovering a finding in the report. */
   const [focusNodeId, setFocusNodeId] = useState<string | null>(null)
+  const [kitOpen, setKitOpen] = useState(true)
+  const { report, phase, phaseIdx, playing, play, invalidate, showPhase } = useSimRun()
 
-  const [rfNodes, setRfNodes] = useState<Node<SimNodeData>[]>([])
-  const [report, setReport] = useState<Report | null>(null)
-  const [phaseIdx, setPhaseIdx] = useState(-1) // -1 = not showing live metrics
-  const [playing, setPlaying] = useState(false)
-  const [paletteOpen, setPaletteOpen] = useState(true)
-
-  const challenge = challenges.find((c) => c.id === challengeId) ?? null
+  const challenge = challengeId ? challengeById[challengeId] : null
 
   // On a phone the page itself scrolls, so moving between the picker and a
   // board would otherwise keep the previous screen's scroll position and drop
@@ -78,173 +60,91 @@ export function SimulatorView({ onOpenDoc }: Props) {
     window.scrollTo({ top: 0 })
   }, [challengeId])
 
-  // ── the run ────────────────────────────────────────────────────────────
-  const timer = useRef<number | null>(null)
-  const stop = useCallback(() => {
-    if (timer.current) window.clearInterval(timer.current)
-    timer.current = null
-  }, [])
-  useEffect(() => stop, [stop])
-
-  const run = useCallback(() => {
-    if (!challenge) return
-    stop()
-    const result = simulate(graph, challenge)
-    setReport(result)
-    setSelectedNodeId(null)
-    setSelectedEdgeId(null)
-    setPhaseIdx(0)
-    setPlaying(true)
-    let i = 0
-    timer.current = window.setInterval(() => {
-      i += 1
-      if (i >= result.phases.length) {
-        stop()
-        setPlaying(false)
-        // Rest on the act that hurt most, so the board shows the state the
-        // verdict is actually talking about. Leaving a calm green frame up
-        // next to a report about an outage reads as a bug.
-        let worst = 0
-        let worstLoss = -1
-        result.phases.forEach((p, idx) => {
-          if (p.phase.id === 'warmup') return
-          const loss = p.offeredRps > 0 ? p.droppedRps / p.offeredRps : 0
-          // Ties go to the later act — the failure after the spike.
-          if (loss >= worstLoss) {
-            worstLoss = loss
-            worst = idx
-          }
-        })
-        setPhaseIdx(worst)
-        return
-      }
-      setPhaseIdx(i)
-    }, PHASE_MS)
-  }, [challenge, graph, stop])
-
-  // Editing the board invalidates the run — the numbers on screen would lie.
-  const invalidate = useCallback(() => {
-    stop()
-    setPlaying(false)
-    setReport(null)
-    setPhaseIdx(-1)
-  }, [stop])
-
   // ── board editing ──────────────────────────────────────────────────────
-  const addComponent = useCallback(
-    (kind: SimKind) => {
+  /** Change the design. Any edit throws away the last run's numbers. */
+  const edit = useCallback(
+    (change: (g: SimGraph) => SimGraph) => {
       invalidate()
-      setGraph((g) => {
-        if (kind === 'client' && g.nodes.some((n) => n.kind === 'client')) return g
-        const id = nextId(kind)
-        return {
-          ...g,
-          nodes: [
-            ...g.nodes,
-            { id, kind, variant: defaultVariant(kind), instances: 1, position: nextSlot(g) },
-          ],
-        }
-      })
+      setGraph(change)
     },
     [invalidate],
   )
 
-  /** Take one of this kind off the board — the mirror of the palette's +. */
-  const removeLastOfKind = useCallback(
-    (kind: SimKind) => {
-      if (kind === 'client') return
-      invalidate()
-      setGraph((g) => {
-        const victims = g.nodes.filter((n) => n.kind === kind)
-        if (!victims.length) return g
-        // Last added is the one the + button just produced, so - undoes it.
-        const id = victims[victims.length - 1].id
-        setSelectedNodeId((cur) => (cur === id ? null : cur))
-        return {
-          nodes: g.nodes.filter((n) => n.id !== id),
-          edges: g.edges.filter((e) => e.source !== id && e.target !== id),
-        }
-      })
-    },
-    [invalidate],
-  )
+  function replaceBoard(next: SimGraph) {
+    invalidate()
+    setSelection(null)
+    setGraph(next)
+  }
+
+  function addComponent(kind: SimKind) {
+    edit((g) => {
+      if (kind === 'client' && g.nodes.some((n) => n.kind === 'client')) return g
+      return { ...g, nodes: [...g.nodes, createNode(kind, nextSlot(g))] }
+    })
+  }
+
+  /** Take one of this kind off the board — the mirror of the kit's +. */
+  function removeLastOfKind(kind: SimKind) {
+    // Last added is the one the + button just produced, so − undoes it.
+    const victim = graph.nodes.filter((n) => n.kind === kind).pop()
+    if (!victim || kind === 'client') return
+    edit((g) => withoutNode(g, victim.id))
+    setSelection((cur) => (cur?.id === victim.id ? null : cur))
+  }
 
   const removeNode = useCallback(
     (id: string) => {
-      invalidate()
-      setSelectedNodeId(null)
-      setGraph((g) => ({
-        nodes: g.nodes.filter((n) => n.id !== id),
-        edges: g.edges.filter((e) => e.source !== id && e.target !== id),
-      }))
+      edit((g) => withoutNode(g, id))
+      setSelection((cur) => (cur?.type === 'node' ? null : cur))
     },
-    [invalidate],
+    [edit],
   )
 
-  const setVariant = useCallback(
-    (id: string, variantId: string) => {
-      invalidate()
-      setGraph((g) => ({
-        ...g,
-        nodes: g.nodes.map((n) => (n.id === id ? { ...n, variant: variantId } : n)),
-      }))
+  const removeEdge = useCallback(
+    (id: string) => {
+      edit((g) => ({ ...g, edges: g.edges.filter((e) => e.id !== id) }))
+      setSelection(null)
     },
-    [invalidate],
+    [edit],
   )
 
-  const bumpInstances = useCallback(
-    (id: string, delta: number) => {
-      invalidate()
-      setGraph((g) => ({
-        ...g,
-        nodes: g.nodes.map((n) =>
-          n.id === id ? { ...n, instances: Math.max(1, Math.min(64, n.instances + delta)) } : n,
-        ),
-      }))
-    },
-    [invalidate],
-  )
+  function updateNode(id: string, change: (n: BoardNode) => Partial<BoardNode>) {
+    edit((g) => ({
+      ...g,
+      nodes: g.nodes.map((n) => (n.id === id ? { ...n, ...change(n) } : n)),
+    }))
+  }
 
-  const autoArrange = useCallback(() => {
-    setGraph((g) => {
-      const pos = layoutSim(g)
-      return { ...g, nodes: g.nodes.map((n) => ({ ...n, position: pos[n.id] ?? n.position })) }
+  function connect({ source, target }: Connection) {
+    if (!source || !target || source === target) return
+    edit((g) => {
+      if (g.edges.some((e) => e.source === source && e.target === target)) return g
+      return { ...g, edges: [...g.edges, { id: `e-${source}-${target}`, source, target }] }
     })
-  }, [])
+  }
 
-  const clearBoard = useCallback(() => {
-    invalidate()
-    setSelectedNodeId(null)
-    setGraph(emptyBoard())
-  }, [invalidate])
-
-  const loadReference = useCallback(() => {
-    if (!challenge) return
-    invalidate()
-    const ids: Partial<Record<SimKind, string>> = {}
-    const nodes = challenge.reference.nodes.map((spec) => {
-      const id = nextId(spec.kind)
-      ids[spec.kind] = id
-      return {
-        id,
-        kind: spec.kind,
-        variant: spec.variant ?? defaultVariant(spec.kind),
-        instances: spec.instances ?? 1,
-        position: { x: 0, y: 0 },
+  // Delete / Backspace removes whatever is selected. Handled here rather than
+  // through React Flow's own deleteKeyCode, which keys off its internal
+  // selection state and does not see a selection this component owns.
+  useEffect(() => {
+    if (!selection) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+      const el = e.target as HTMLElement
+      if (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
+      if (selection.type === 'edge') {
+        e.preventDefault()
+        removeEdge(selection.id)
+        return
       }
-    })
-    const edges = challenge.reference.edges
-      .map(([from, to], i) => ({
-        id: `ref-e${i}`,
-        source: ids[from] ?? '',
-        target: ids[to] ?? '',
-      }))
-      .filter((e) => e.source && e.target)
-    const next: SimGraph = { nodes, edges }
-    const pos = layoutSim(next)
-    setGraph({ ...next, nodes: nodes.map((n) => ({ ...n, position: pos[n.id] ?? n.position })) })
-    setSelectedNodeId(null)
-  }, [challenge, invalidate])
+      const node = graph.nodes.find((n) => n.id === selection.id)
+      if (!node || node.kind === 'client') return
+      e.preventDefault()
+      removeNode(node.id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selection, graph.nodes, removeNode, removeEdge])
 
   // ── React Flow wiring ──────────────────────────────────────────────────
   //
@@ -255,137 +155,46 @@ export function SimulatorView({ onOpenDoc }: Props) {
   // zoom the first node got. So the view nodes live in their own state, fed by
   // applyNodeChanges, and are rebuilt from `graph` (still the single source of
   // truth for the design) whenever the design or the live metrics change.
-  const onNodesChange = useCallback((changes: NodeChange[]) => {
-    setRfNodes((ns) => applyNodeChanges(changes, ns) as Node<SimNodeData>[])
-    // Deletions have to reach `graph` too, or the rebuild effect below puts
-    // the node straight back and Backspace appears to do nothing.
-    const removed = changes.filter((c) => c.type === 'remove').map((c) => c.id)
-    if (removed.length) {
-      invalidate()
-      setSelectedNodeId((cur) => (cur && removed.includes(cur) ? null : cur))
-      setGraph((g) => ({
-        nodes: g.nodes.filter((n) => !removed.includes(n.id) || n.kind === 'client'),
-        edges: g.edges.filter(
-          (e) => !removed.includes(e.source) && !removed.includes(e.target),
-        ),
-      }))
-    }
+  const [rfNodes, setRfNodes] = useState<SimFlowNode[]>([])
 
-    const moved = changes.filter(
-      (c): c is Extract<NodeChange, { type: 'position' }> => c.type === 'position' && !!c.position,
+  const onNodesChange = useCallback((changes: NodeChange<SimFlowNode>[]) => {
+    setRfNodes((ns) => applyNodeChanges(changes, ns))
+    const moved = new Map(
+      changes.flatMap((c) => (c.type === 'position' && c.position ? [[c.id, c.position]] : [])),
     )
-    if (!moved.length) return
+    if (!moved.size) return
     setGraph((g) => ({
       ...g,
       nodes: g.nodes.map((n) => {
-        const m = moved.find((x) => x.id === n.id)
-        return m?.position ? { ...n, position: m.position } : n
+        const position = moved.get(n.id)
+        return position ? { ...n, position } : n
       }),
     }))
-  }, [invalidate])
+  }, [])
 
-  const onEdgesChange = useCallback(
-    (changes: EdgeChange[]) => {
-      const removed = changes.filter((c) => c.type === 'remove').map((c) => c.id)
-      if (!removed.length) return
-      invalidate()
-      setGraph((g) => ({ ...g, edges: g.edges.filter((e) => !removed.includes(e.id)) }))
-    },
-    [invalidate],
-  )
-
-  const onConnect = useCallback(
-    (c: Connection) => {
-      if (!c.source || !c.target || c.source === c.target) return
-      invalidate()
-      setGraph((g) => {
-        if (g.edges.some((e) => e.source === c.source && e.target === c.target)) return g
-        const next = addEdge({ ...c, id: `e-${c.source}-${c.target}` }, g.edges as Edge[])
-        return {
-          ...g,
-          edges: next.map((e) => ({ id: e.id, source: e.source, target: e.target })),
-        }
-      })
-    },
-    [invalidate],
-  )
-
-  // Delete / Backspace removes whatever is selected. Handled here rather than
-  // through React Flow's own deleteKeyCode, which keys off its internal
-  // selection state and does not see a selection this component owns.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Delete' && e.key !== 'Backspace') return
-      const el = e.target as HTMLElement | null
-      if (
-        el &&
-        (el.isContentEditable ||
-          ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-      )
-        return
-      if (selectedNodeId) {
-        const node = graph.nodes.find((n) => n.id === selectedNodeId)
-        if (node && node.kind !== 'client') {
-          e.preventDefault()
-          removeNode(selectedNodeId)
-        }
-      } else if (selectedEdgeId) {
-        e.preventDefault()
-        removeEdgeRef.current?.(selectedEdgeId)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [selectedNodeId, selectedEdgeId, graph.nodes, removeNode])
-
-  const removeEdge = useCallback(
-    (id: string) => {
-      invalidate()
-      setSelectedEdgeId(null)
-      setGraph((g) => ({ ...g, edges: g.edges.filter((e) => e.id !== id) }))
-    },
-    [invalidate],
-  )
-  // Lets the key handler above call removeEdge without depending on its
-  // declaration order.
-  const removeEdgeRef = useRef<((id: string) => void) | null>(null)
-  removeEdgeRef.current = removeEdge
-
-  // ── render data ────────────────────────────────────────────────────────
-  const phase = report && phaseIdx >= 0 ? report.phases[phaseIdx] : null
-
-  const desiredNodes: Node<SimNodeData>[] = useMemo(
+  const desiredNodes: SimFlowNode[] = useMemo(
     () =>
       graph.nodes.map((n) => {
         const { item, variant } = resolved(n.kind, n.variant)
-        const m = phase?.nodes[n.id]
         return {
           id: n.id,
           type: 'sim',
           position: n.position,
-          selected: n.id === selectedNodeId,
+          selected: selection?.type === 'node' && selection.id === n.id,
           data: {
             name: item.name,
             category: item.category,
             variantName: variant.name,
             instances: n.instances,
-            scalable: item.scalable,
             offPath: Boolean(item.offPath),
             flagged: focusNodeId === n.id,
-            removable: n.kind !== 'client',
-            onRemove: () => removeNode(n.id),
-            live: m
-              ? {
-                  utilization: m.utilization,
-                  inRps: m.inRps,
-                  droppedRps: m.droppedRps,
-                  down: m.down,
-                }
-              : undefined,
+            live: phase?.nodes[n.id],
+            // Every design needs its client, so that one offers no way off.
+            onRemove: n.kind === 'client' ? undefined : () => removeNode(n.id),
           },
         }
       }),
-    [graph.nodes, phase, selectedNodeId, focusNodeId, removeNode],
+    [graph.nodes, phase, selection, focusNodeId, removeNode],
   )
 
   // Merge the rebuilt nodes over what React Flow is holding, so everything the
@@ -393,115 +202,46 @@ export function SimulatorView({ onOpenDoc }: Props) {
   useEffect(() => {
     setRfNodes((prev) => {
       const byId = new Map(prev.map((n) => [n.id, n]))
-      return desiredNodes.map((n) => {
-        const old = byId.get(n.id)
-        return old ? { ...old, ...n } : n
-      })
+      return desiredNodes.map((n) => ({ ...byId.get(n.id), ...n }))
     })
   }, [desiredNodes])
 
-  const maxEdgeRps = useMemo(() => {
-    if (!phase) return 0
-    return Math.max(1, ...Object.values(phase.edgeRps))
-  }, [phase])
+  const rfEdges: SimFlowEdge[] = useMemo(() => {
+    const busiest = phase ? Math.max(1, ...Object.values(phase.edgeRps)) : 1
+    return graph.edges.map((e) => ({
+      ...e,
+      type: 'flow',
+      selected: selection?.type === 'edge' && selection.id === e.id,
+      markerEnd: { type: MarkerType.ArrowClosed },
+      data: wireTraffic(phase?.edgeRps[e.id] ?? 0, busiest, phase?.nodes[e.target]),
+    }))
+  }, [graph.edges, phase, selection])
 
-  const rfEdges: Edge<FlowEdgeData>[] = useMemo(
-    () =>
-      graph.edges.map((e) => {
-        const rps = phase?.edgeRps[e.id] ?? 0
-        const target = phase?.nodes[e.target]
-        let status: FlowEdgeData['status'] = 'idle'
-        if (phase && rps > 0) {
-          if (target?.down || (target?.utilization ?? 0) > 1) status = 'drop'
-          else if ((target?.utilization ?? 0) > 0.8) status = 'hot'
-          else status = 'ok'
-        }
-        // Density reads as throughput; speed reads as how hard it is working.
-        const share = maxEdgeRps > 0 ? rps / maxEdgeRps : 0
-        const packets = Math.max(1, Math.round(1 + share * 6))
-        const duration = status === 'hot' ? 2.6 : status === 'drop' ? 1.5 : 1.3 + (1 - share) * 1.2
-        return {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          type: 'flow',
-          selected: e.id === selectedEdgeId,
-          markerEnd: { type: MarkerType.ArrowClosed },
-          data: { packets, duration, status },
-        }
-      }),
-    [graph.edges, phase, maxEdgeRps, selectedEdgeId],
-  )
-
-  const selectedNode = graph.nodes.find((n) => n.id === selectedNodeId) ?? null
-  const selectedEdge = useMemo(() => {
-    const e = graph.edges.find((x) => x.id === selectedEdgeId)
-    if (!e) return null
-    const from = graph.nodes.find((n) => n.id === e.source)
-    const to = graph.nodes.find((n) => n.id === e.target)
-    if (!from || !to) return null
-    return { id: e.id, from: kitByKind[from.kind].name, to: kitByKind[to.kind].name }
-  }, [graph, selectedEdgeId])
-
-  // ── challenge picker ───────────────────────────────────────────────────
   if (!challenge) {
     return (
-      <div className="simpick">
-        <div className="simpick__inner">
-          <div className="simpick__badge">Build it yourself</div>
-          <h1 className="simpick__title">Simulator</h1>
-          <p className="simpick__lead">
-            The architectures show you a design that works. This is the other half: you place the
-            components, wire them together, pick each one's variant — then run real traffic through
-            it and watch exactly where it gives out.
-          </p>
-          <div className="simpick__steps">
-            {[
-              ['Build', 'Drop components on a board and connect them.'],
-              ['Choose', 'Each component has variants, and the variant is usually the decision.'],
-              ['Run', 'Four acts: warm-up, normal load, a spike, and a failure.'],
-              ['Learn', 'A verdict with what breaks, what holds, and what it cost you.'],
-            ].map(([t, d], i) => (
-              <div className="simpick__step" key={t}>
-                <span className="simpick__n">{i + 1}</span>
-                <div>
-                  <div className="simpick__st">{t}</div>
-                  <div className="simpick__sd">{d}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="simpick__pick">Pick a challenge</div>
-          <div className="simpick__cards">
-            {challenges.map((c) => (
-              <button
-                key={c.id}
-                className="simcard"
-                style={{ borderTopColor: c.accent }}
-                onClick={() => {
-                  setChallengeId(c.id)
-                  clearBoard()
-                }}
-              >
-                <div className="simcard__name" style={{ color: c.accent }}>
-                  {c.name}
-                </div>
-                <div className="simcard__tag">{c.tagline}</div>
-                <div className="simcard__hard">{c.theHardPart}</div>
-                <div className="simcard__go" style={{ color: c.accent }}>
-                  Build it →
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+      <ChallengePicker
+        onPick={(id) => {
+          setChallengeId(id)
+          replaceBoard(emptyBoard())
+        }}
+      />
     )
   }
 
-  // ── the builder ────────────────────────────────────────────────────────
-  const groups = groupKit()
+  const nameOf = (id: string) => {
+    const node = graph.nodes.find((n) => n.id === id)
+    return node && kitByKind[node.kind].name
+  }
+  const selectedNode =
+    (selection?.type === 'node' && graph.nodes.find((n) => n.id === selection.id)) || null
+  const selectedEdge =
+    (selection?.type === 'edge' && graph.edges.find((e) => e.id === selection.id)) || null
+
+  const loadReference = () => replaceBoard(referenceBoard(challenge))
+  const run = () => {
+    play(graph, challenge)
+    setSelection(null)
+  }
 
   return (
     <div className="sim">
@@ -519,10 +259,10 @@ export function SimulatorView({ onOpenDoc }: Props) {
           {challenge.name}
         </div>
         <div className="sim-bar__spacer" />
-        <button className="sim-btn sim-btn--ghost" onClick={autoArrange}>
+        <button className="sim-btn sim-btn--ghost" onClick={() => setGraph(arrange)}>
           ⤢ <span>Tidy up</span>
         </button>
-        <button className="sim-btn sim-btn--ghost" onClick={clearBoard}>
+        <button className="sim-btn sim-btn--ghost" onClick={() => replaceBoard(emptyBoard())}>
           ↺ <span>Clear</span>
         </button>
         <button
@@ -535,72 +275,13 @@ export function SimulatorView({ onOpenDoc }: Props) {
       </div>
 
       <div className="sim-body">
-        <aside className={`sim-kit ${paletteOpen ? '' : 'sim-kit--closed'}`}>
-          <button className="sim-kit__toggle" onClick={() => setPaletteOpen((p) => !p)}>
-            {paletteOpen ? '‹' : '›'}
-          </button>
-          <div className="sim-kit__intro">
-            <strong>Component kit</strong>
-            <span>
-              <b>+</b> adds, <b>−</b> removes. Drag between the dots on two components to
-              connect them.
-            </span>
-          </div>
-          {groups.map(([cat, items]) => (
-            <div className="sim-kit__group" key={cat}>
-              <div className="sim-kit__cat">
-                <span className={`legend__dot legend__dot--${cat}`} />
-                {CATEGORY_META[cat as keyof typeof CATEGORY_META].label}
-              </div>
-              {items.map((item) => {
-                const already = graph.nodes.filter((n) => n.kind === item.kind).length
-                const atMax = item.kind === 'client' && already > 0
-                const canRemove = already > 0 && item.kind !== 'client'
-                return (
-                  <div
-                    key={item.kind}
-                    className={`kit-item ${atMax ? 'kit-item--off' : ''}`}
-                    title={item.blurb}
-                  >
-                    <button
-                      className="kit-item__add"
-                      onClick={() => addComponent(item.kind)}
-                      disabled={atMax}
-                      title={`Add ${item.name} to the board`}
-                    >
-                      <span className="kit-item__name">{item.name}</span>
-                    </button>
-                    {already > 0 && <span className="kit-item__n">{already}</span>}
-                    <span className="kit-item__pm">
-                      <button
-                        className="kit-item__btn kit-item__btn--minus"
-                        onClick={() => removeLastOfKind(item.kind)}
-                        disabled={!canRemove}
-                        aria-label={`Remove a ${item.name} from the board`}
-                        title={
-                          canRemove
-                            ? `Remove a ${item.name} from the board`
-                            : `No ${item.name} on the board`
-                        }
-                      >
-                        −
-                      </button>
-                      <button
-                        className="kit-item__btn kit-item__btn--plus"
-                        onClick={() => addComponent(item.kind)}
-                        disabled={atMax}
-                        aria-label={`Add ${item.name} to the board`}
-                        title={`Add ${item.name} to the board`}
-                      >
-                        +
-                      </button>
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-        </aside>
+        <ComponentKit
+          nodes={graph.nodes}
+          open={kitOpen}
+          onToggle={() => setKitOpen((o) => !o)}
+          onAdd={addComponent}
+          onRemove={removeLastOfKind}
+        />
 
         <div className="sim-canvas">
           <ReactFlow
@@ -608,29 +289,17 @@ export function SimulatorView({ onOpenDoc }: Props) {
             edges={rfEdges}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
+            defaultMarkerColor="context-stroke" // arrowheads match their wire
             onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onNodeClick={(_, n) => {
-              setSelectedNodeId(n.id)
-              setSelectedEdgeId(null)
-            }}
-            onEdgeClick={(_, e) => {
-              setSelectedEdgeId(e.id)
-              setSelectedNodeId(null)
-            }}
-            onPaneClick={() => {
-              setSelectedNodeId(null)
-              setSelectedEdgeId(null)
-            }}
-            nodesDraggable
-            nodesConnectable
-            elementsSelectable
+            onConnect={connect}
+            onNodeClick={(_, n) => setSelection({ type: 'node', id: n.id })}
+            onEdgeClick={(_, e) => setSelection({ type: 'edge', id: e.id })}
+            onPaneClick={() => setSelection(null)}
             deleteKeyCode={null}
             minZoom={0.2}
             maxZoom={1.6}
             fitView
-            fitViewOptions={{ padding: 0.12 }}
+            fitViewOptions={{ padding: FIT_PADDING }}
             proOptions={{ hideAttribution: true }}
           >
             <Background gap={20} />
@@ -652,63 +321,15 @@ export function SimulatorView({ onOpenDoc }: Props) {
             </div>
           )}
 
-          {phase && (
-            <div className={`hud hud--${phase.phase.id}`}>
-              <div className="hud__top">
-                <span className="hud__act">
-                  Act {phaseIdx + 1}/{report!.phases.length}
-                </span>
-                <span className="hud__name">{phase.phase.name}</span>
-                {phase.phase.load !== 1 && (
-                  <span className="hud__load">{formatLoad(phase.phase.load)}</span>
-                )}
-              </div>
-              <div className="hud__caption">{phase.phase.caption}</div>
-              <div className="hud__stats">
-                <HudStat label="offered" value={fmtRps(phase.offeredRps)} />
-                <HudStat
-                  label="served"
-                  value={fmtRps(phase.servedRps)}
-                  tone={phase.servedRps < phase.offeredRps * 0.95 ? 'bad' : 'good'}
-                />
-                <HudStat
-                  label="dropped"
-                  value={fmtRps(phase.droppedRps)}
-                  tone={phase.droppedRps > 0 ? 'bad' : 'good'}
-                />
-                <HudStat
-                  label="p99"
-                  value={`${phase.p99Ms}ms`}
-                  tone={phase.p99Ms > challenge.traffic.p99BudgetMs ? 'bad' : 'good'}
-                />
-              </div>
-              {phase.bottleneck && (
-                <div className="hud__bottleneck">
-                  bottleneck: {kitByKind[graph.nodes.find((n) => n.id === phase.bottleneck)!.kind].name}
-                </div>
-              )}
-              {playing && (
-                <div className="hud__progress">
-                  <div className="hud__progress-fill" key={phaseIdx} />
-                </div>
-              )}
-              <div className="hud__scrub">
-                {report!.phases.map((p, i) => (
-                  <button
-                    key={p.phase.id}
-                    className={`hud__dot ${i === phaseIdx ? 'hud__dot--on' : ''}`}
-                    onClick={() => {
-                      stop()
-                      setPlaying(false)
-                      setPhaseIdx(i)
-                    }}
-                    title={p.phase.name}
-                  >
-                    {p.phase.name}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {report && phase && (
+            <RunHud
+              phases={report.phases}
+              phaseIdx={phaseIdx}
+              playing={playing}
+              p99BudgetMs={challenge.traffic.p99BudgetMs}
+              bottleneck={phase.bottleneck ? nameOf(phase.bottleneck) : undefined}
+              onShowPhase={showPhase}
+            />
           )}
         </div>
 
@@ -726,13 +347,24 @@ export function SimulatorView({ onOpenDoc }: Props) {
           <SimInspector
             challenge={challenge}
             node={selectedNode}
-            edge={selectedEdge}
-            onVariant={setVariant}
-            onInstances={bumpInstances}
+            edge={
+              selectedEdge && {
+                id: selectedEdge.id,
+                from: nameOf(selectedEdge.source) ?? '',
+                to: nameOf(selectedEdge.target) ?? '',
+              }
+            }
+            maxInstances={MAX_INSTANCES}
+            onVariant={(id, variant) => updateNode(id, () => ({ variant }))}
+            onInstances={(id, delta) =>
+              updateNode(id, (n) => ({
+                instances: Math.max(1, Math.min(MAX_INSTANCES, n.instances + delta)),
+              }))
+            }
             onRemove={removeNode}
             onRemoveEdge={removeEdge}
             onOpenDoc={onOpenDoc}
-            onClear={clearBoard}
+            onClear={() => replaceBoard(emptyBoard())}
           />
         )}
       </div>
@@ -740,37 +372,20 @@ export function SimulatorView({ onOpenDoc }: Props) {
   )
 }
 
-/** Palette order follows a request's journey: in at the edge, out at the data. */
-function groupKit(): [string, typeof kit][] {
-  const order = ['client', 'edge', 'compute', 'cache', 'datastore', 'queue', 'external']
-  return order
-    .map((cat) => [cat, kit.filter((k) => k.category === cat)] as [string, typeof kit])
-    .filter(([, items]) => items.length > 0)
-}
-
-function HudStat({ label, value, tone }: { label: string; value: string; tone?: string }) {
-  return (
-    <div className={`hud__stat ${tone ? `hud__stat--${tone}` : ''}`}>
-      <span className="hud__stat-v">{value}</span>
-      <span className="hud__stat-k">{label}</span>
-    </div>
-  )
-}
-
-function fmtRps(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M/s`
-  if (n >= 10_000) return `${Math.round(n / 1000)}k/s`
-  if (n >= 1_000) return `${(n / 1000).toFixed(1)}k/s`
-  return `${Math.round(n)}/s`
-}
-
-function formatLoad(load: number): string {
-  if (load < 1) return `${Math.round(load * 100)}% load`
-  return `${load}× load`
+/** How a wire should look, given what it carries and the state of the far end. */
+function wireTraffic(rps: number, busiest: number, target?: NodeMetrics): FlowEdgeData {
+  if (!target || rps <= 0) return { status: 'idle', packets: 0, duration: 0 }
+  // Density reads as throughput; speed reads as how hard the far end is working.
+  const share = rps / busiest
+  const packets = Math.round(1 + share * 6)
+  if (target.down || target.utilization > 1) return { status: 'drop', packets, duration: 1.5 }
+  if (target.utilization > 0.8) return { status: 'hot', packets, duration: 2.6 }
+  return { status: 'ok', packets, duration: 1.3 + (1 - share) * 1.2 }
 }
 
 /**
- * Re-fit the board once React Flow has measured it.
+ * Re-fit the board once React Flow has measured it, and whenever the window or
+ * the kit changes how much room there is.
  *
  * `useNodesInitialized` does not reliably flip back to false when nodes are
  * added to an already-initialised graph, and freshly-mounted nodes report
@@ -786,19 +401,11 @@ function Refit({ dep }: { dep: string }) {
   useEffect(() => {
     if (!initialized) return
     const timers = [60, 260, 600].map((ms) =>
-      window.setTimeout(() => fitView({ padding: 0.12, duration: 260, maxZoom: 1 }), ms),
+      window.setTimeout(() => fitView({ padding: FIT_PADDING, duration: 260, maxZoom: 1 }), ms),
     )
     return () => timers.forEach(window.clearTimeout)
   }, [initialized, dep, fitView])
 
-  // Keep the whole board in view when the window or the panel changes size.
-  useEffect(() => {
-    const onResize = () => fitView({ padding: 0.12, maxZoom: 1 })
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [fitView])
+  useRefitOnResize({ padding: FIT_PADDING, duration: 200, maxZoom: 1 })
   return null
 }
-
-/** Keeps the layout module honest about node height. */
-export const SIM_NODE_HEIGHT = SIM_NODE_H

@@ -11,6 +11,8 @@ import type { Domain } from '../types'
 export const ticketing: Domain = {
   id: 'ticketing',
   name: 'Ticket & Slot Booking',
+  shortName: 'Ticketing',
+  accent: '#e0a52a',
   tagline: 'Stop the same seat from being sold twice when a huge crowd of buyers all click at once.',
   referenceNote:
     'Based on systems like Ticketmaster, where many people fight over the same seats at the same time. The hard part is being correct when many buyers act at once (concurrency), not handling lots of traffic (throughput).',
@@ -45,49 +47,42 @@ export const ticketing: Domain = {
       label: 'Client',
       category: 'client',
       role: 'Web and mobile apps. Shows the event page and sends booking requests — including thousands of buyers all mashing "book" on the same hot seat at the same moment.',
-      position: { x: 0, y: 320 },
     },
     {
       id: 'dns',
       label: 'DNS',
       category: 'edge',
       role: 'Turns your domain name into an IP address. It often sends each user to the nearest region (geo-routing) and points static-file addresses at the CDN. It is just a lookup, not a stop the traffic passes through: after the lookup, the client connects directly.',
-      position: { x: 220, y: 160 },
     },
     {
       id: 'cdn',
       label: 'CDN',
       category: 'edge',
       role: 'Keeps copies of static files (event images, JS/CSS, ticket PDFs) at locations near the user, so most of the data never has to reach your own servers. (Caching means keeping a nearby copy so you do not fetch it from the source every time.)',
-      position: { x: 220, y: 480 },
     },
     {
       id: 'lb',
       label: 'Load Balancer',
       category: 'edge',
       role: 'The entry point to your servers. Spreads incoming requests across your gateway/app machines, checks that each one is healthy, and stops sending traffic to any that have died.',
-      position: { x: 440, y: 320 },
     },
     {
       id: 'gateway',
       label: 'API Gateway',
       category: 'edge',
       role: 'One front door to the backend. It handles HTTPS encryption (terminates TLS), checks who each request is from (via the auth service), limits how fast anyone can send requests (rate limits), and forwards each request to the right service.',
-      position: { x: 660, y: 180 },
     },
     {
       id: 'auth',
       label: 'Auth Service',
       category: 'compute',
       role: 'Hands out and checks login tokens (JWT/session) so every request is tied to a known user. A token is a signed proof of who you are. You need this to know whose hold/booking it is and to enforce per-user limits.',
-      position: { x: 660, y: 460 },
     },
     {
       id: 'waitingRoom',
       label: 'Virtual Waiting Room',
       category: 'edge',
       role: 'A gatekeeper in front of the booking service for hot events. It decides who gets in and when, so the backend gets a steady trickle of requests instead of a sudden flood.',
-      position: { x: 900, y: 100 },
       decision: {
         question: 'How do we handle a sudden flood of people hitting one event?',
         options: [
@@ -138,14 +133,12 @@ export const ticketing: Domain = {
       label: 'Catalog / Search Service',
       category: 'compute',
       role: 'Handles browsing events and seeing which seats are open — the read-heavy path. Kept separate from the booking path (where the important writes happen) so heavy browsing never slows down a sale.',
-      position: { x: 900, y: 460 },
     },
     {
       id: 'bookingSvc',
       label: 'Booking Service',
       category: 'compute',
       role: 'The core write path: it checks the request, places a hold, takes payment, then either confirms the booking right away in the same request (sync) or hands the confirmation off to a background worker (async). This is where the decisions about handling many buyers at once live.',
-      position: { x: 1140, y: 240 },
       decision: {
         question: 'How do we confirm a booking after the payment goes through?',
         options: [
@@ -184,14 +177,12 @@ export const ticketing: Domain = {
       label: 'Notification Service',
       category: 'compute',
       role: 'Sends booking confirmations and reminders by email/SMS/push. It works off the queue so a slow email provider never holds up or breaks a booking.',
-      position: { x: 1140, y: 480 },
     },
     {
       id: 'holdStore',
       label: 'Hold Store (Redis)',
       category: 'cache',
       role: 'Keeps a temporary claim on a seat with an auto-expiry timer (TTL) while the user pays — the fast "you have 8 minutes" layer that feels smooth without locking up the database.',
-      position: { x: 1380, y: 60 },
       decision: {
         question: 'Where do we keep the temporary hold (the "you have 8 minutes" claim)?',
         options: [
@@ -243,7 +234,6 @@ export const ticketing: Domain = {
       label: 'Primary DB (PostgreSQL)',
       category: 'datastore',
       role: 'The single source of truth for bookings — and the last line of defense against double-booking. Every confirmed sale lives here; browsing reads are handled by a copy (a replica) instead.',
-      position: { x: 1380, y: 240 },
       decision: {
         question:
           'What actually guarantees a seat is never sold twice? (The single most important decision.)',
@@ -310,35 +300,30 @@ export const ticketing: Domain = {
       label: 'Read Replica',
       category: 'datastore',
       role: 'A copy of the main database that lags slightly behind and serves browse/search reads, so heavy read traffic never competes with the booking writes on the main database. A little out of date by design.',
-      position: { x: 1380, y: 420 },
     },
     {
       id: 'queue',
       label: 'Confirmation Queue + Workers',
       category: 'queue',
       role: 'A durable to-do list (a queue that does not lose messages) plus the pool of workers that read from it. The queue just holds the items; the workers do the actual work — confirming the booking, making the ticket, and emailing — retrying on failure and setting aside messages that keep failing (a dead-letter path). (The queue itself is passive; a worker, not the queue, calls the other services.)',
-      position: { x: 1380, y: 600 },
     },
     {
       id: 'payment',
       label: 'Payment Provider',
       category: 'external',
       role: 'A third-party that charges the card (Stripe-class). Called during the request with an idempotency key — a unique tag that makes sure a retried charge is treated as the same charge, so buyers are never charged twice. It is the slow finishing work (confirming the row, ticket PDF, email) that moves to the queue — not the charge itself.',
-      position: { x: 1620, y: 380 },
     },
     {
       id: 'objectStore',
       label: 'Object Storage (S3)',
       category: 'datastore',
       role: 'Durable storage for large files: event images and generated ticket PDFs / QR codes. Sits behind the CDN so downloads are served from a location near the user.',
-      position: { x: 1620, y: 560 },
     },
     {
       id: 'monitoring',
       label: 'Observability',
       category: 'compute',
       role: 'Metrics, logs, traces, and alerts across every service — how you spot a spike building or a machine failing before users do. Critical for a flash-sale event you cannot rehearse.',
-      position: { x: 1620, y: 120 },
     },
   ],
   edges: [

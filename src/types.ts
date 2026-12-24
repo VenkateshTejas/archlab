@@ -44,23 +44,28 @@ export interface SwapOption {
   affects: string[]
 }
 
-/** A node the user can click + (sometimes) swap. */
+/** The teachable choice at a node. */
+export interface Decision {
+  /** The question this node poses, e.g. "How do we generate the feed?" */
+  question: string
+  options: SwapOption[]
+}
+
+/**
+ * A node the user can click + (sometimes) swap. Nodes carry no coordinates:
+ * layout.ts places them from the edges.
+ */
 export interface ArchNode {
   id: string
   label: string
   category: NodeCategory
   /** Plain-English role of this component in the system. */
   role: string
-  position: { x: number; y: number }
   /**
    * The teachable decision at this node. Omit for fixed nodes (e.g. "Client")
    * that exist for context but have no interesting swap.
    */
-  decision?: {
-    /** The question this node poses, e.g. "How do we generate the feed?" */
-    question: string
-    options: SwapOption[]
-  }
+  decision?: Decision
 }
 
 export interface ArchEdge {
@@ -87,6 +92,12 @@ export interface ScaleFact {
 export interface Domain {
   id: string
   name: string
+  /** Compact name for chips and tooltips, where `name` would not fit. */
+  shortName: string
+  /** Tighter still, for a pattern-matrix column header. Defaults to `shortName`. */
+  columnName?: string
+  /** This domain's colour everywhere it appears: landing card, patterns, simulator. */
+  accent: string
   /** Who does this best in the real world — the reference design. */
   referenceNote: string
   tagline: string

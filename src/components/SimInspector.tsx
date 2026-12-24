@@ -1,35 +1,40 @@
-import { kitByKind, resolved } from '../sim/kit'
-import type { Challenge, SimNode } from '../sim/types'
-import { CATEGORY_META } from './CategoryInfo'
+import type { ReactNode } from 'react'
+import { CATEGORY_META } from '../categories'
+import { fmtSpec } from '../sim/format'
+import { resolved } from '../sim/kit'
+import type { Challenge, KitVariant, SimNode } from '../sim/types'
+import { VendorPills } from './VendorPills'
 
-interface Props {
-  challenge: Challenge
-  node: SimNode | null
-  /** "A → B", when a connection is selected instead of a component. */
-  edge: { id: string; from: string; to: string } | null
+interface NodeActions {
+  /** Most copies of one component a design may run. */
+  maxInstances: number
   onVariant: (nodeId: string, variantId: string) => void
   onInstances: (nodeId: string, delta: number) => void
   onRemove: (nodeId: string) => void
-  onRemoveEdge: (edgeId: string) => void
   onOpenDoc: (docId: string) => void
+}
+
+interface Props extends NodeActions {
+  challenge: Challenge
+  node: SimNode | null
+  /** Set when a connection is selected instead of a component. */
+  edge: { id: string; from: string; to: string } | null
+  onRemoveEdge: (edgeId: string) => void
   onClear: () => void
 }
 
 /**
- * The right-hand pane while you are building: either the challenge brief, the
+ * The right-hand pane while you are building: the connection you clicked, the
  * component you have selected (where its variant — and the real products that
- * implement it — gets chosen), or the connection you clicked.
+ * implement it — gets chosen), or, with nothing selected, the challenge brief.
  */
 export function SimInspector({
   challenge,
   node,
   edge,
-  onVariant,
-  onInstances,
-  onRemove,
   onRemoveEdge,
-  onOpenDoc,
   onClear,
+  ...nodeActions
 }: Props) {
   if (edge) {
     return (
@@ -48,144 +53,162 @@ export function SimInspector({
       </aside>
     )
   }
+  // Keyed so each component's panel opens scrolled to the top.
+  if (node) return <NodePanel key={node.id} node={node} {...nodeActions} />
+  return <BriefPanel challenge={challenge} onClear={onClear} />
+}
 
-  if (node) {
-    const item = kitByKind[node.kind]
-    const spec = resolved(node.kind, node.variant)
-    return (
-      <aside className="sim-panel" key={node.id}>
-        <div className="sim-panel__kicker">
-          <span className={`legend__dot legend__dot--${item.category}`} />
-          {CATEGORY_META[item.category].label}
-        </div>
-        <div className="sim-panel__titlerow">
-          <h2 className="sim-panel__title">{item.name}</h2>
-          {node.kind !== 'client' && (
-            <button
-              className="sim-remove"
-              onClick={() => onRemove(node.id)}
-              title={`Remove ${item.name} from the board`}
-            >
-              × Remove
-            </button>
-          )}
-        </div>
-        <p className="sim-panel__lead">{item.blurb}</p>
+function NodePanel({
+  node,
+  maxInstances,
+  onVariant,
+  onInstances,
+  onRemove,
+  onOpenDoc,
+}: NodeActions & { node: SimNode }) {
+  const spec = resolved(node.kind, node.variant)
+  const { item } = spec
+  const { docId } = item
+  // Every design needs its client, so it is the one piece you cannot take off.
+  const removable = node.kind !== 'client'
 
-        <div className="sim-specs">
-          <div className="sim-spec">
-            <span className="sim-spec__v">
-              {spec.capacityRps >= 1e9 ? '∞' : fmt(spec.capacityRps)}
-            </span>
-            <span className="sim-spec__k">req/s each</span>
-          </div>
-          <div className="sim-spec">
-            <span className="sim-spec__v">{spec.latencyMs}ms</span>
-            <span className="sim-spec__k">added latency</span>
-          </div>
-          <div className="sim-spec">
-            <span className="sim-spec__v">${spec.costPerMonth}</span>
-            <span className="sim-spec__k">per month each</span>
-          </div>
-        </div>
-
-        {item.scalable ? (
-          <div className="sim-instances">
-            <span className="sim-instances__label">Instances</span>
-            <div className="sim-stepper">
-              <button onClick={() => onInstances(node.id, -1)} disabled={node.instances <= 1}>
-                −
-              </button>
-              <span className="sim-stepper__n">{node.instances}</span>
-              <button onClick={() => onInstances(node.id, 1)} disabled={node.instances >= 64}>
-                +
-              </button>
-            </div>
-            <span className="sim-instances__hint">
-              {fmt(spec.capacityRps * node.instances)} req/s · ${spec.costPerMonth * node.instances}/mo
-            </span>
-          </div>
-        ) : (
-          <div className="sim-instances sim-instances--fixed">
-            <span className="sim-instances__hint">
-              This component does not scale by adding copies — change the variant instead.
-            </span>
-          </div>
+  return (
+    <aside className="sim-panel">
+      <div className="sim-panel__kicker">
+        <span className={`legend__dot legend__dot--${item.category}`} />
+        {CATEGORY_META[item.category].label}
+      </div>
+      <div className="sim-panel__titlerow">
+        <h2 className="sim-panel__title">{item.name}</h2>
+        {removable && (
+          <button
+            className="sim-remove"
+            onClick={() => onRemove(node.id)}
+            title={`Remove ${item.name} from the board`}
+          >
+            × Remove
+          </button>
         )}
+      </div>
+      <p className="sim-panel__lead">{item.blurb}</p>
 
-        <div className="sim-sectionh">Variant</div>
-        <div className="sim-variants">
-          {item.variants.map((vr) => {
-            const on = vr.id === node.variant
-            return (
-              <button
-                key={vr.id}
-                className={`sim-variant ${on ? 'sim-variant--on' : ''}`}
-                onClick={() => onVariant(node.id, vr.id)}
-              >
-                <div className="sim-variant__head">
-                  <span className="sim-variant__name">{vr.name}</span>
-                  {vr.isDefault && <span className="sim-variant__def">common default</span>}
-                </div>
-                <div className="sim-variant__sum">{vr.summary}</div>
-                {on && (
-                  <div className="sim-variant__body">
-                    <p className="sim-variant__line">
-                      <span className="sim-variant__tag sim-variant__tag--good">Buys you</span>
-                      {vr.effect}
-                    </p>
-                    <p className="sim-variant__line">
-                      <span className="sim-variant__tag sim-variant__tag--bad">Costs you</span>
-                      {vr.tradeoff}
-                    </p>
-                    <div className="sim-vendors">
-                      <span className="sim-vendors__label">In the real world</span>
-                      <div className="sim-vendors__list">
-                        {vr.vendors.map((p) => (
-                          <span key={p} className="vendor-pill">
-                            {p}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </button>
-            )
-          })}
-        </div>
+      <div className="sim-specs">
+        {/* The client and observability are modelled as having no ceiling. */}
+        <Spec label="req/s each">{spec.capacityRps >= 1e9 ? '∞' : fmtSpec(spec.capacityRps)}</Spec>
+        <Spec label="added latency">{spec.latencyMs}ms</Spec>
+        <Spec label="per month each">${spec.costPerMonth}</Spec>
+      </div>
 
-        <div className="sim-sectionh">Why you would add one</div>
-        <ul className="sim-list sim-list--pro">
-          {item.pros.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
-        <div className="sim-sectionh">What it costs you</div>
-        <ul className="sim-list sim-list--con">
-          {item.cons.map((c) => (
-            <li key={c}>{c}</li>
-          ))}
-        </ul>
-
-        <div className="sim-panel__actions">
-          {item.docId && (
-            <button className="sim-btn" onClick={() => onOpenDoc(item.docId!)}>
-              Read the full explainer
+      {item.scalable ? (
+        <div className="sim-instances">
+          <span className="sim-instances__label">Instances</span>
+          <div className="sim-stepper">
+            <button onClick={() => onInstances(node.id, -1)} disabled={node.instances <= 1}>
+              −
             </button>
-          )}
-          {node.kind !== 'client' && (
-            <button className="sim-btn sim-btn--danger" onClick={() => onRemove(node.id)}>
-              Remove from board
+            <span className="sim-stepper__n">{node.instances}</span>
+            <button
+              onClick={() => onInstances(node.id, 1)}
+              disabled={node.instances >= maxInstances}
+            >
+              +
             </button>
-          )}
+          </div>
+          <span className="sim-instances__hint">
+            {fmtSpec(spec.capacityRps * node.instances)} req/s · $
+            {spec.costPerMonth * node.instances}/mo
+          </span>
         </div>
-      </aside>
-    )
-  }
+      ) : (
+        <div className="sim-instances sim-instances--fixed">
+          <span className="sim-instances__hint">
+            This component does not scale by adding copies — change the variant instead.
+          </span>
+        </div>
+      )}
 
-  // ── nothing selected: the brief ──────────────────────────────────────────
-  const t = challenge.traffic
+      <div className="sim-sectionh">Variant</div>
+      <div className="sim-variants">
+        {item.variants.map((variant) => (
+          <VariantCard
+            key={variant.id}
+            variant={variant}
+            active={variant.id === node.variant}
+            onPick={() => onVariant(node.id, variant.id)}
+          />
+        ))}
+      </div>
+
+      <div className="sim-sectionh">Why you would add one</div>
+      <ul className="sim-list sim-list--pro">
+        {item.pros.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+      <div className="sim-sectionh">What it costs you</div>
+      <ul className="sim-list sim-list--con">
+        {item.cons.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ul>
+
+      <div className="sim-panel__actions">
+        {docId && (
+          <button className="sim-btn" onClick={() => onOpenDoc(docId)}>
+            Read the full explainer
+          </button>
+        )}
+        {removable && (
+          <button className="sim-btn sim-btn--danger" onClick={() => onRemove(node.id)}>
+            Remove from board
+          </button>
+        )}
+      </div>
+    </aside>
+  )
+}
+
+/** One swappable flavour; the active one opens up to show what it buys and costs. */
+function VariantCard({
+  variant,
+  active,
+  onPick,
+}: {
+  variant: KitVariant
+  active: boolean
+  onPick: () => void
+}) {
+  return (
+    <button className={`sim-variant ${active ? 'sim-variant--on' : ''}`} onClick={onPick}>
+      <div className="sim-variant__head">
+        <span className="sim-variant__name">{variant.name}</span>
+        {variant.isDefault && <span className="sim-variant__def">common default</span>}
+      </div>
+      <div className="sim-variant__sum">{variant.summary}</div>
+      {active && (
+        <div className="sim-variant__body">
+          <p className="sim-variant__line">
+            <span className="sim-variant__tag sim-variant__tag--good">Buys you</span>
+            {variant.effect}
+          </p>
+          <p className="sim-variant__line">
+            <span className="sim-variant__tag sim-variant__tag--bad">Costs you</span>
+            {variant.tradeoff}
+          </p>
+          <div className="sim-vendors">
+            <span className="sim-vendors__label">In the real world</span>
+            <div className="sim-vendors__list">
+              <VendorPills vendors={variant.vendors} />
+            </div>
+          </div>
+        </div>
+      )}
+    </button>
+  )
+}
+
+function BriefPanel({ challenge, onClear }: { challenge: Challenge; onClear: () => void }) {
+  const { traffic } = challenge
   return (
     <aside className="sim-panel">
       <div className="sim-panel__kicker" style={{ color: challenge.accent }}>
@@ -208,22 +231,10 @@ export function SimInspector({
 
       <div className="sim-sectionh">Traffic you will get</div>
       <div className="sim-specs sim-specs--wide">
-        <div className="sim-spec">
-          <span className="sim-spec__v">{fmt(t.readRps)}</span>
-          <span className="sim-spec__k">reads / sec</span>
-        </div>
-        <div className="sim-spec">
-          <span className="sim-spec__v">{fmt(t.writeRps)}</span>
-          <span className="sim-spec__k">writes / sec</span>
-        </div>
-        <div className="sim-spec">
-          <span className="sim-spec__v">{t.p99BudgetMs}ms</span>
-          <span className="sim-spec__k">p99 budget</span>
-        </div>
-        <div className="sim-spec">
-          <span className="sim-spec__v">{Math.round(t.cacheability * 100)}%</span>
-          <span className="sim-spec__k">of reads repeat</span>
-        </div>
+        <Spec label="reads / sec">{fmtSpec(traffic.readRps)}</Spec>
+        <Spec label="writes / sec">{fmtSpec(traffic.writeRps)}</Spec>
+        <Spec label="p99 budget">{traffic.p99BudgetMs}ms</Spec>
+        <Spec label="of reads repeat">{Math.round(traffic.cacheability * 100)}%</Spec>
       </div>
 
       <div className="sim-sectionh">How to build</div>
@@ -246,8 +257,12 @@ export function SimInspector({
   )
 }
 
-function fmt(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${n % 1000 === 0 ? n / 1000 : (n / 1000).toFixed(1)}k`
-  return `${n}`
+/** One figure on a spec sheet: the number, and what it counts. */
+function Spec({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="sim-spec">
+      <span className="sim-spec__v">{children}</span>
+      <span className="sim-spec__k">{label}</span>
+    </div>
+  )
 }
